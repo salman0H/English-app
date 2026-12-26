@@ -1,0 +1,188 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Clock, KeyRound, Loader2, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { addDailyScore, db } from '../../data/db/dexie';
+import { GROQ_PRESETS, runGroqAnalysis } from '../../data/groq/client';
+import { useAppStore } from '../../store/useAppStore';
+
+export function GroqAnalyzerPage() {
+  const [searchParams] = useSearchParams();
+  const initialPreset = searchParams.get('preset');
+
+  const { groqApiKey, setGroqApiKey } = useAppStore();
+  const [selectedPresetId, setSelectedPresetId] = useState(
+    GROQ_PRESETS.some((p) => p.id === initialPreset) ? initialPreset! : GROQ_PRESETS[0].id,
+  );
+  const [inputText, setInputText] = useState('');
+  const [output, setOutput] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const history = useLiveQuery(() => db.groqAnalyses.orderBy('id').reverse().limit(5).toArray(), []);
+
+  useEffect(() => {
+    if (initialPreset && GROQ_PRESETS.some((p) => p.id === initialPreset)) {
+      setSelectedPresetId(initialPreset);
+    }
+  }, [initialPreset]);
+
+  const activePreset = GROQ_PRESETS.find((p) => p.id === selectedPresetId) ?? GROQ_PRESETS[0];
+
+  async function handleAnalyze(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inputText.trim()) return;
+
+    setLoading(true);
+    setError('');
+    setOutput('');
+
+    try {
+      const result = await runGroqAnalysis({
+        text: inputText,
+        preset: activePreset,
+        apiKey: groqApiKey,
+      });
+
+      setOutput(result.output);
+      await db.groqAnalyses.add({
+        presetId: activePreset.id,
+        presetTitle: activePreset.title,
+        inputText: inputText.trim(),
+        outputMarkdown: result.output,
+        model: result.model,
+        createdAt: new Date().toISOString(),
+      });
+      await addDailyScore(15);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطای ناشناخته در اجرای تحلیل');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="px-1">
+        <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">
+          آزمایشگاه تحلیل متن با Groq API
+        </h2>
+        <p className="mt-1 text-xs text-forest-800/80 dark:text-parchment-200/75">
+          یک پرامپت آماده انتخاب کن، متن انگلیسی یا تمرین خودت را بده و تحلیل دقیق آموزشی بگیر.
+        </p>
+      </div>
+
+      {/* انتخابگر پرامپت‌های آماده */}
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {GROQ_PRESETS.map((preset) => {
+          const isSelected = preset.id === activePreset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setSelectedPresetId(preset.id)}
+              className={`rounded-2xl border p-3.5 text-right transition ${
+                isSelected
+                  ? 'border-forest-600 bg-forest-600 text-parchment-50 shadow-sm dark:border-forest-400 dark:bg-forest-500'
+                  : 'lamp-card text-forest-950 hover:border-forest-600/40 dark:text-parchment-100'
+              }`}
+            >
+              <p className="text-xs font-extrabold">{preset.title}</p>
+              <p
+                className={`mt-1 text-[11px] leading-relaxed ${
+                  isSelected ? 'text-parchment-100/90' : 'text-forest-800/70 dark:text-parchment-200/70'
+                }`}
+              >
+                {preset.shortDesc}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* فرم ورود متن و کلید Groq (در صورت تنظیم نشدن) */}
+      <form onSubmit={handleAnalyze} className="lamp-card space-y-4 rounded-3xl p-5">
+        {!groqApiKey && !import.meta.env.VITE_GROQ_PROXY_URL && (
+          <div className="rounded-2xl border border-amber-600/25 bg-amber-500/10 p-3.5">
+            <label className="flex items-center gap-2 text-xs font-bold text-amber-950 dark:text-amber-200">
+              <KeyRound className="h-4 w-4" />
+              <span>کلید Groq API (ذخیره امن فقط روی دستگاه خودت)</span>
+            </label>
+            <input
+              type="password"
+              dir="ltr"
+              value={groqApiKey}
+              onChange={(e) => setGroqApiKey(e.target.value)}
+              placeholder="gsk_..."
+              className="mt-2 w-full rounded-xl border border-forest-600/20 bg-white/90 px-3 py-2 text-xs text-forest-950 outline-none focus:border-forest-600 dark:border-white/10 dark:bg-black/25 dark:text-parchment-50"
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="mb-1.5 block text-xs font-bold text-forest-900 dark:text-parchment-100">
+            متن آموزشی یا تمرین شما
+          </label>
+          <textarea
+            rows={5}
+            dir="auto"
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            placeholder={activePreset.placeholder}
+            className="w-full rounded-2xl border border-forest-600/20 bg-white/85 p-3.5 text-sm leading-relaxed text-forest-950 outline-none focus:border-forest-600 dark:border-white/10 dark:bg-black/25 dark:text-parchment-50"
+          />
+        </div>
+
+        {error && (
+          <p className="rounded-2xl bg-rose-600/12 px-3.5 py-2.5 text-xs font-semibold text-rose-900 dark:text-rose-200">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading || !inputText.trim()}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-forest-600 py-3 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-50 dark:bg-forest-500"
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          <span>{loading ? 'در حال تحلیل با Groq...' : `اجرای تحلیل: ${activePreset.title}`}</span>
+        </button>
+      </form>
+
+      {/* نتیجه تحلیل */}
+      {output && (
+        <section className="lamp-card rounded-3xl p-5">
+          <h3 className="mb-3 text-sm font-extrabold text-forest-900 dark:text-amber-200">
+            خروجی تحلیل آموزشی
+          </h3>
+          <div className="whitespace-pre-wrap text-sm leading-7 text-forest-950 dark:text-parchment-100">
+            {output}
+          </div>
+        </section>
+      )}
+
+      {/* تاریخچه تحلیل‌های محلی */}
+      {history && history.length > 0 && (
+        <section className="space-y-2.5">
+          <h3 className="flex items-center gap-1.5 px-1 text-xs font-bold text-forest-800/80 dark:text-parchment-200/80">
+            <Clock className="h-3.5 w-3.5" />
+            <span>تحلیل‌های اخیر ذخیره‌شده روی دستگاه</span>
+          </h3>
+          {history.map((item) => (
+            <details key={item.id} className="lamp-card rounded-2xl p-3.5">
+              <summary className="cursor-pointer text-xs font-bold text-forest-950 dark:text-parchment-50">
+                {item.presetTitle} —{' '}
+                <span className="font-normal text-forest-700 dark:text-parchment-200/75">
+                  {item.inputText.slice(0, 65)}...
+                </span>
+              </summary>
+              <div className="mt-3 whitespace-pre-wrap border-t border-forest-600/15 pt-3 text-xs leading-6 text-forest-900 dark:border-white/10 dark:text-parchment-100">
+                {item.outputMarkdown}
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

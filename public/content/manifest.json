@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-26T00:00:00Z",
+  "units": [
+    {
+      "id": "unit-10",
+      "title": "Unit 10 · Getting Better",
+      "subtitleFa": "سلامت، سبک زندگی سالم و گزارش نقل‌قول",
+      "level": "B1",
+      "file": "units/unit-10.json",
+      "wordCount": 5,
+      "grammarCount": 2
+    }
+  ]
+}

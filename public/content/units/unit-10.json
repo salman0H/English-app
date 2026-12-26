@@ -1,0 +1,183 @@
+{
+  "id": "unit-10",
+  "title": "Unit 10 · Getting Better",
+  "topic": "Healthy Lifestyle",
+  "level": "B1",
+  "vocabulary": [
+    {
+      "id": "u10_v_manage",
+      "word": "Manage",
+      "phonetic": "/ˈmænɪdʒ/",
+      "partOfSpeech": "verb",
+      "level": "B1",
+      "meaningFa": "مدیریت کردن، از عهده کاری برآمدن",
+      "definitionEn": "To succeed in doing something difficult, or to control and organize something effectively.",
+      "collocations": ["manage a project", "manage your time", "manage to do something", "manage stress"],
+      "synonyms": ["handle", "cope with", "accomplish"],
+      "antonyms": ["fail", "neglect"],
+      "wordFamily": [
+        { "word": "Manager", "pos": "noun" },
+        { "word": "Management", "pos": "noun" },
+        { "word": "Manageable", "pos": "adjective" }
+      ],
+      "examples": [
+        {
+          "en": "I managed to finish my assignment before the deadline.",
+          "fa": "توانستم تکلیفم را قبل از مهلت مقرر تمام کنم."
+        },
+        {
+          "en": "Regular exercise helps people manage daily stress.",
+          "fa": "ورزش منظم به افراد کمک می‌کند استرس روزانه را مدیریت کنند."
+        }
+      ],
+      "tags": ["daily", "verb", "unit-10"]
+    },
+    {
+      "id": "u10_v_recover",
+      "word": "Recover",
+      "phonetic": "/rɪˈkʌvər/",
+      "partOfSpeech": "verb",
+      "level": "B1",
+      "meaningFa": "بهبود یافتن، دوباره سر حال آمدن",
+      "definitionEn": "To become completely well again after an illness, injury, or tiring experience.",
+      "collocations": ["recover from an illness", "recover quickly", "make a full recovery"],
+      "synonyms": ["heal", "get better", "bounce back"],
+      "antonyms": ["worsen", "deteriorate"],
+      "wordFamily": [
+        { "word": "Recovery", "pos": "noun" },
+        { "word": "Recoverable", "pos": "adjective" }
+      ],
+      "examples": [
+        {
+          "en": "It took her two weeks to fully recover from the flu.",
+          "fa": "دو هفته طول کشید تا کاملاً از آنفولانزا بهبود پیدا کند."
+        }
+      ],
+      "tags": ["health", "verb", "unit-10"]
+    },
+    {
+      "id": "u10_v_exhausted",
+      "word": "Exhausted",
+      "phonetic": "/ɪɡˈzɔːstɪd/",
+      "partOfSpeech": "adjective (strong)",
+      "level": "B1",
+      "meaningFa": "به‌شدت خسته، از پا افتاده",
+      "definitionEn": "Extremely tired, with almost no physical or mental energy left.",
+      "collocations": ["feel completely exhausted", "mentally exhausted", "physically exhausted"],
+      "synonyms": ["worn out", "drained", "shattered"],
+      "antonyms": ["energetic", "refreshed"],
+      "wordFamily": [
+        { "word": "Exhaust", "pos": "verb" },
+        { "word": "Exhaustion", "pos": "noun" },
+        { "word": "Exhausting", "pos": "adjective" }
+      ],
+      "examples": [
+        {
+          "en": "After studying for six hours straight, I felt absolutely exhausted.",
+          "fa": "بعد از شش ساعت مطالعه مداوم، کاملاً از پا افتاده بودم."
+        }
+      ],
+      "tags": ["strong-adjective", "health", "unit-10"]
+    },
+    {
+      "id": "u10_v_balanced",
+      "word": "Balanced",
+      "phonetic": "/ˈbælənst/",
+      "partOfSpeech": "adjective",
+      "level": "B1",
+      "meaningFa": "متعادل، متوازن",
+      "definitionEn": "Containing a sensible and healthy mix of different elements.",
+      "collocations": ["a balanced diet", "work-life balance", "a balanced view"],
+      "synonyms": ["well-proportioned", "steady", "fair"],
+      "antonyms": ["unbalanced", "extreme"],
+      "wordFamily": [
+        { "word": "Balance", "pos": "noun/verb" },
+        { "word": "Unbalanced", "pos": "adjective" }
+      ],
+      "examples": [
+        {
+          "en": "Eating a balanced diet is just as important as getting enough sleep.",
+          "fa": "داشتن یک رژیم غذایی متعادل به اندازه خواب کافی مهم است."
+        }
+      ],
+      "tags": ["lifestyle", "adjective", "unit-10"]
+    },
+    {
+      "id": "u10_v_prescription",
+      "word": "Prescription",
+      "phonetic": "/prɪˈskrɪpʃən/",
+      "partOfSpeech": "noun",
+      "level": "B1",
+      "meaningFa": "نسخه پزشک",
+      "definitionEn": "A written order from a doctor authorizing a patient to receive specific medicine.",
+      "collocations": ["write a prescription", "get a prescription filled", "prescription medicine"],
+      "synonyms": ["doctor's order"],
+      "antonyms": ["over-the-counter"],
+      "wordFamily": [
+        { "word": "Prescribe", "pos": "verb" }
+      ],
+      "examples": [
+        {
+          "en": "You need a doctor's prescription to buy these antibiotics.",
+          "fa": "برای خرید این آنتی‌بیوتیک‌ها به نسخه پزشک نیاز داری."
+        }
+      ],
+      "tags": ["health", "noun", "unit-10"]
+    }
+  ],
+  "grammar": [
+    {
+      "id": "u10_g_reported_speech",
+      "title": "Reported Speech (Statements)",
+      "titleFa": "نقل‌قول غیرمستقیم (جملات خبری)",
+      "level": "B1",
+      "summaryFa": "وقتی حرف کسی را بدون نقل مستقیم بازگو می‌کنیم، معمولاً زمان فعل یک پله به عقب می‌رود (Backshift) و ضمایر و قیدهای زمان متناسب با گوینده تغییر می‌کنند.",
+      "rules": [
+        {
+          "pattern": "Present Simple → Past Simple",
+          "direct": "“I drink green tea every morning.”",
+          "reported": "She said (that) she drank green tea every morning."
+        },
+        {
+          "pattern": "Present Continuous → Past Continuous",
+          "direct": "“I am recovering well.”",
+          "reported": "He told me he was recovering well."
+        },
+        {
+          "pattern": "will → would / can → could",
+          "direct": "“I will start jogging tomorrow.”",
+          "reported": "She said she would start jogging the next day."
+        }
+      ],
+      "commonMistakeFa": "دقت کن بعد از told حتماً مفعول می‌آید (He told me...) اما بعد از said مستقیماً جمله یا to me می‌آید (He said that...)."
+    },
+    {
+      "id": "u10_g_strong_adjectives",
+      "title": "Strong vs. Gradable Adjectives",
+      "titleFa": "صفت‌های قوی در برابر صفت‌های معمولی",
+      "level": "B1",
+      "summaryFa": "با صفت‌های معمولی (مثل tired) از very استفاده می‌کنیم، اما با صفت‌های قوی (مثل exhausted) باید از قیدهای شدید مانند absolutely یا completely استفاده کنیم.",
+      "rules": [
+        {
+          "pattern": "very + gradable adjective",
+          "direct": "I am very tired today.",
+          "reported": "صحیح — tired یک صفت درجه‌پذیر است."
+        },
+        {
+          "pattern": "absolutely / completely + strong adjective",
+          "direct": "I am absolutely exhausted today.",
+          "reported": "صحیح — استفاده از very exhausted اشتباه رایج است."
+        }
+      ],
+      "commonMistakeFa": "هیچ‌وقت نگو very exhausted یا very freezing؛ به‌جای آن بگو absolutely exhausted یا completely freezing."
+    }
+  ],
+  "speakingPrompts": [
+    "How do you usually manage stress when you have a tight deadline?",
+    "Describe a healthy habit you started recently and how it changed your energy."
+  ],
+  "writingPrompt": {
+    "title": "Healthy Routine Paragraph",
+    "instructionFa": "یک پاراگراف ۸۰ تا ۱۰۰ کلمه‌ای درباره عادت‌های سالم خودت بنویس. حتماً از حداقل دو لغت این درس (مثل manage، balanced، exhausted) و یک جمله Reported Speech استفاده کن و سپس آن را در بخش «تحلیلگر هوشمند Groq» بررسی کن."
+  }
+}

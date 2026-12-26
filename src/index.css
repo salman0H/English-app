@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --canvas-bg: #eef2ec;
+    --canvas-tint: #dfe8e0;
+    --surface-card: rgba(252, 250, 244, 0.84);
+    --surface-card-solid: #fcfaf4;
+    --surface-border: rgba(31, 122, 83, 0.14);
+    --text-primary: #17251f;
+    --text-secondary: #4c6056;
+    --lamp-cone-top: rgba(255, 232, 173, 0.72);
+    --lamp-cone-mid: rgba(252, 236, 192, 0.36);
+    --lamp-cone-end: rgba(252, 236, 192, 0);
+    --glass-bg: rgba(250, 248, 242, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.78);
+    --glass-shadow: 0 10px 32px rgba(20, 56, 39, 0.10);
+  }
+
+  .dark {
+    --canvas-bg: #0f1814;
+    --canvas-tint: #15221c;
+    --surface-card: rgba(25, 38, 32, 0.78);
+    --surface-card-solid: #192620;
+    --surface-border: rgba(232, 184, 92, 0.14);
+    --text-primary: #eff3ec;
+    --text-secondary: #9fb2a7;
+    --lamp-cone-top: rgba(255, 212, 130, 0.24);
+    --lamp-cone-mid: rgba(240, 194, 108, 0.10);
+    --lamp-cone-end: rgba(240, 194, 108, 0);
+    --glass-bg: rgba(22, 34, 28, 0.72);
+    --glass-border: rgba(236, 224, 196, 0.14);
+    --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+  }
+
+  html {
+    font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+    background-color: var(--canvas-bg);
+    color: var(--text-primary);
+  }
+
+  body {
+    min-height: 100dvh;
+    background: radial-gradient(circle at 50% 0%, var(--canvas-tint), var(--canvas-bg) 70%);
+    color: var(--text-primary);
+    transition: background-color 0.35s ease, color 0.25s ease;
+    overflow-x: hidden;
+  }
+}
+
+/* مخروط نور طبیعی چراغ مطالعه بالاسری */
+.study-lamp-beam {
+  background: conic-gradient(
+    from 142deg at 50% 0%,
+    transparent 0deg,
+    var(--lamp-cone-mid) 16deg,
+    var(--lamp-cone-top) 38deg,
+    var(--lamp-cone-mid) 60deg,
+    transparent 76deg
+  );
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.72) 48%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.72) 48%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* کارت‌های روشن‌شده زیر نور چراغ مطالعه */
+.lamp-card {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    0 1px 0 rgba(255, 247, 222, 0.55) inset,
+    0 10px 28px -10px rgba(18, 45, 32, 0.12);
+}
+
+.dark .lamp-card {
+  box-shadow:
+    0 1px 0 rgba(255, 222, 158, 0.12) inset,
+    0 14px 32px -12px rgba(0, 0, 0, 0.45);
+}
+
+/* ناوبری شناور Liquid Glass */
+.glass-pill {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--glass-shadow);
+}
+
+.ltr-text {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
