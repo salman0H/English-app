@@ -11,17 +11,13 @@ export interface AuthUserSummary {
 
 interface AppState {
   theme: ThemeMode;
-  lampOn: boolean;
   dailyGoalMinutes: number;
   dailyWordGoal: number;
-  groqApiKey: string;
   user: AuthUserSummary | null;
   activeSessionStartedAt: number | null;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
-  toggleLamp: () => void;
   setDailyGoalMinutes: (minutes: number) => void;
-  setGroqApiKey: (key: string) => void;
   setUser: (user: AuthUserSummary | null) => void;
   startStudySession: () => void;
   endStudySession: () => void;
@@ -31,10 +27,8 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       theme: 'light',
-      lampOn: true,
       dailyGoalMinutes: 30,
       dailyWordGoal: 20,
-      groqApiKey: '',
       user: null,
       activeSessionStartedAt: null,
       toggleTheme: () =>
@@ -42,9 +36,7 @@ export const useAppStore = create<AppState>()(
           theme: state.theme === 'light' ? 'dark' : 'light',
         })),
       setTheme: (theme) => set({ theme }),
-      toggleLamp: () => set((state) => ({ lampOn: !state.lampOn })),
       setDailyGoalMinutes: (dailyGoalMinutes) => set({ dailyGoalMinutes }),
-      setGroqApiKey: (groqApiKey) => set({ groqApiKey }),
       setUser: (user) => set({ user }),
       startStudySession: () => set({ activeSessionStartedAt: Date.now() }),
       endStudySession: () => set({ activeSessionStartedAt: null }),
