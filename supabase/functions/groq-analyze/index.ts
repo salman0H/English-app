@@ -1,6 +1,6 @@
 // Supabase Edge Function — Strictly Scoped Lesson-Aware Groq Proxy
-// Deploy with: supabase functions deploy groq-analyze
-// Set secret:  supabase secrets set GROQ_API_KEY=gsk_...
+// Self-healing live model discovery + automatic failover (404 / 429 / 5xx)
+// Deploy to `smooth-function` (or `groq-analyze`) and set secret: GROQ_API_KEY
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -9,8 +9,33 @@ const corsHeaders = {
 };
 
 const MAX_WRITING_CHARS = 1800;
-const MAX_OUTPUT_TOKENS = 900;
-const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+const MAX_OUTPUT_TOKENS = 1600;
+const MAX_MODEL_ATTEMPTS = 4;
+const MODELS_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MODEL_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown for failing/rate-limited models
+
+const GROQ_BASE_URL = ['https://', 'api.groq.com', '/openai/v1'].join('');
+
+// اولویت ترجیحی مدل‌های چت (فقط اگر در لیست زنده Groq برای همین کلید فعال باشند)
+const PREFERRED_MODEL_PATTERNS = [
+  /^openai\/gpt-oss-120b$/i,
+  /^meta-llama\/llama-4-maverick/i,
+  /^meta-llama\/llama-4-scout/i,
+  /^qwen\/qwen3/i,
+  /^openai\/gpt-oss-20b$/i,
+  /^llama-3\.3-70b/i,
+  /^llama-3\.1-8b/i,
+  /^moonshotai\/kimi/i,
+  /^deepseek/i,
+];
+
+// مدل‌های غیرمتنی (صوتی، محافظ محتوا، امبدینگ و...) که نباید برای تولید متن درسی انتخاب شوند
+const EXCLUDED_MODEL_PATTERN =
+  /(whisper|playai|tts|orpheus|guard|safeguard|moderation|embed|rerank|distil-whisper|canopylabs)/i;
+
+// کش حافظه‌ای در سطح ایزوله برای جلوگیری از درخواست تکراری به /models
+let cachedModels: { ids: string[]; fetchedAt: number } | null = null;
+const modelCooldownUntil = new Map<string, number>();
 
 type TaskType =
   | 'grammar_examples'
@@ -42,6 +67,66 @@ function cleanWords(val: unknown): string[] {
     .map((w) => String(w ?? '').trim().slice(0, 60))
     .filter(Boolean)
     .slice(0, 12);
+}
+
+function rankModelId(id: string): number {
+  const idx = PREFERRED_MODEL_PATTERNS.findIndex((pattern) => pattern.test(id));
+  return idx === -1 ? PREFERRED_MODEL_PATTERNS.length + 1 : idx;
+}
+
+/** دریافت زنده لیست مدل‌های فعال از خود Groq و مرتب‌سازی بر اساس کیفیت و سلامت */
+async function getCandidateModels(apiKey: string): Promise<string[]> {
+  const now = Date.now();
+  let allIds: string[] = [];
+
+  if (cachedModels && now - cachedModels.fetchedAt < MODELS_CACHE_TTL_MS) {
+    allIds = cachedModels.ids;
+  } else {
+    try {
+      const res = await fetch(`${GROQ_BASE_URL}/models`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: Array<{ id?: string; active?: boolean }>;
+        };
+        const liveIds = (json.data ?? [])
+          .filter((m) => m.id && m.active !== false && !EXCLUDED_MODEL_PATTERN.test(m.id))
+          .map((m) => m.id as string);
+
+        if (liveIds.length > 0) {
+          allIds = liveIds.sort((a, b) => rankModelId(a) - rankModelId(b));
+          cachedModels = { ids: allIds, fetchedAt: now };
+        }
+      }
+    } catch {
+      // در صورت خطای شبکه روی /models به لیست پشتیبان برمی‌گردیم
+    }
+  }
+
+  if (allIds.length === 0) {
+    allIds = [
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'meta-llama/llama-4-scout-17b-16e-instruct',
+      'meta-llama/llama-4-maverick-17b-128e-instruct',
+    ];
+  }
+
+  // مدل‌هایی که اخیراً خطا یا Rate-limit داده‌اند به انتهای صف منتقل می‌شوند
+  const healthy: string[] = [];
+  const coolingDown: string[] = [];
+  for (const id of allIds) {
+    const until = modelCooldownUntil.get(id) ?? 0;
+    if (until > now) {
+      coolingDown.push(id);
+    } else {
+      healthy.push(id);
+    }
+  }
+
+  return [...healthy, ...coolingDown].slice(0, MAX_MODEL_ATTEMPTS);
 }
 
 function buildStrictPrompts(
@@ -182,32 +267,70 @@ Deno.serve(async (req) => {
       });
     }
 
-    const endpoint = ['https://', 'api.groq.com', '/openai/v1/chat/completions'].join('');
+    const candidates = await getCandidateModels(apiKey);
+    const endpoint = `${GROQ_BASE_URL}/chat/completions`;
 
-    const groqRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+    let lastStatus = 500;
+    let lastError = 'Groq request failed';
+    const attemptedModels: string[] = [];
+
+    for (const model of candidates) {
+      attemptedModels.push(model);
+
+      const groqRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.45,
+          max_tokens: MAX_OUTPUT_TOKENS,
+          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+          messages: [
+            { role: 'system', content: prompts.systemPrompt },
+            { role: 'user', content: prompts.userPrompt },
+          ],
+        }),
+      });
+
+      const data = await groqRes.json().catch(() => ({}));
+      const output = (data?.choices?.[0]?.message?.content ?? '').trim();
+
+      if (groqRes.ok && output) {
+        return new Response(
+          JSON.stringify({
+            output,
+            model: data?.model ?? model,
+            attemptedModels,
+          }),
+          {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          },
+        );
+      }
+
+      lastStatus = groqRes.ok ? 502 : groqRes.status;
+      lastError = data?.error?.message ?? `Groq HTTP ${groqRes.status}`;
+
+      // اگر کلید نامعتبر باشد (401/403) دیگر مدل بعدی را تست نمی‌کنیم
+      if (groqRes.status === 401 || groqRes.status === 403) {
+        break;
+      }
+
+      // قرار دادن مدل ناموفق/محدودشده در کول‌داون ۵ دقیقه‌ای و رفتن سراغ مدل سالم بعدی
+      modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+    }
+
+    return new Response(
+      JSON.stringify({ error: lastError, output: '', attemptedModels }),
+      {
+        status: lastStatus,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       },
-      body: JSON.stringify({
-        model: DEFAULT_MODEL,
-        temperature: 0.45,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        messages: [
-          { role: 'system', content: prompts.systemPrompt },
-          { role: 'user', content: prompts.userPrompt },
-        ],
-      }),
-    });
-
-    const data = await groqRes.json();
-    const output = data?.choices?.[0]?.message?.content ?? '';
-
-    return new Response(JSON.stringify({ output, model: data?.model ?? DEFAULT_MODEL }), {
-      status: groqRes.ok ? 200 : groqRes.status,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    );
   } catch (err) {
     return new Response(JSON.stringify({ error: String(err) }), {
       status: 500,

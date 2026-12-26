@@ -21,7 +21,7 @@ export interface LessonAIContext {
   variation?: number;
 }
 
-export const GROQ_DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
 const MAX_WRITING_CHARS = 1800;
 
 async function computeCacheHash(taskType: LessonAITaskType, payload: LessonAIContext): Promise<string> {
