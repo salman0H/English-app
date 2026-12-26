@@ -21,32 +21,32 @@ export function ProgressPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-        <div className="lamp-card rounded-3xl p-4 text-center">
+        <div className="app-card rounded-3xl p-4 text-center">
           <Award className="mx-auto h-6 w-6 text-forest-600 dark:text-amber-300" />
           <p className="mt-2 text-2xl font-black text-forest-950 dark:text-parchment-50">{totalScore}</p>
           <p className="text-[11px] text-forest-800/70 dark:text-parchment-200/70">امتیاز کل</p>
         </div>
 
-        <div className="lamp-card rounded-3xl p-4 text-center">
+        <div className="app-card rounded-3xl p-4 text-center">
           <Flame className="mx-auto h-6 w-6 text-amber-600 dark:text-amber-300" />
           <p className="mt-2 text-2xl font-black text-forest-950 dark:text-parchment-50">{activeDays}</p>
           <p className="text-[11px] text-forest-800/70 dark:text-parchment-200/70">روز فعال</p>
         </div>
 
-        <div className="lamp-card rounded-3xl p-4 text-center">
+        <div className="app-card rounded-3xl p-4 text-center">
           <RefreshCw className="mx-auto h-6 w-6 text-forest-600 dark:text-forest-400" />
           <p className="mt-2 text-2xl font-black text-forest-950 dark:text-parchment-50">{reviewCount ?? 0}</p>
           <p className="text-[11px] text-forest-800/70 dark:text-parchment-200/70">مرور ثبت‌شده</p>
         </div>
 
-        <div className="lamp-card rounded-3xl p-4 text-center">
+        <div className="app-card rounded-3xl p-4 text-center">
           <Bookmark className="mx-auto h-6 w-6 text-forest-600 dark:text-forest-400" />
           <p className="mt-2 text-2xl font-black text-forest-950 dark:text-parchment-50">{bookmarkedCount}</p>
           <p className="text-[11px] text-forest-800/70 dark:text-parchment-200/70">لغات نشان‌شده</p>
         </div>
       </div>
 
-      <section className="lamp-card rounded-3xl p-5">
+      <section className="app-card rounded-3xl p-5">
         <h3 className="text-sm font-extrabold text-forest-950 dark:text-parchment-50">تاریخچه روزانه</h3>
         {!dailyRows || dailyRows.length === 0 ? (
           <p className="mt-3 text-xs text-forest-800/75 dark:text-parchment-200/75">

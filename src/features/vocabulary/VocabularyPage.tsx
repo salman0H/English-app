@@ -61,7 +61,7 @@ export function VocabularyPage() {
         </span>
       </div>
 
-      {isLoading && <div className="lamp-card rounded-3xl p-6 text-center text-sm">در حال بارگذاری لغات...</div>}
+      {isLoading && <div className="app-card rounded-3xl p-6 text-center text-sm">در حال بارگذاری لغات...</div>}
 
       <div className="space-y-3">
         {unit?.vocabulary.map((item) => {
@@ -70,7 +70,7 @@ export function VocabularyPage() {
             <article
               key={item.id}
               onClick={() => setSelected(item)}
-              className="lamp-card cursor-pointer rounded-3xl p-4 transition hover:-translate-y-0.5"
+              className="app-card cursor-pointer rounded-3xl p-4 transition hover:-translate-y-0.5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">

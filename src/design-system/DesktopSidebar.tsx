@@ -13,9 +13,9 @@ import { useAppStore } from '../store/useAppStore';
 
 const SIDEBAR_ITEMS = [
   { to: '/', label: 'داشبورد امروز', icon: Home },
-  { to: '/vocabulary', label: 'واژگان (Unit 10)', icon: BookOpen },
+  { to: '/vocabulary', label: 'واژگان', icon: BookOpen },
   { to: '/grammar', label: 'آموزش گرامر', icon: ScrollText },
-  { to: '/review', label: 'مرور هوشمند (FSRS)', icon: RefreshCw },
+  { to: '/review', label: 'مرور هوشمند', icon: RefreshCw },
   { to: '/analyze', label: 'تحلیل متن با Groq', icon: FileSearch },
   { to: '/progress', label: 'امتیاز و پیشرفت', icon: BarChart3 },
   { to: '/settings', label: 'تنظیمات', icon: SlidersHorizontal },
@@ -26,7 +26,7 @@ export function DesktopSidebar() {
 
   return (
     <aside className="hidden lg:fixed lg:inset-y-0 lg:right-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:p-4">
-      <div className="lamp-card flex h-full flex-col justify-between rounded-3xl p-4">
+      <div className="app-card flex h-full flex-col justify-between rounded-3xl p-4">
         <div>
           <div className="mb-6 flex items-center gap-3 px-2 pt-1">
             <img
@@ -34,14 +34,9 @@ export function DesktopSidebar() {
               alt="لوگو"
               className="h-11 w-11 rounded-2xl object-cover shadow-sm ring-1 ring-forest-600/20"
             />
-            <div>
-              <p className="text-sm font-extrabold text-forest-900 dark:text-parchment-50">
-                زبان برای فرار از ایران
-              </p>
-              <p className="text-[11px] text-forest-700/80 dark:text-forest-300/80">
-                پلتفرم شخصی B1 → B2
-              </p>
-            </div>
+            <p className="text-sm font-extrabold leading-snug text-forest-950 dark:text-parchment-50">
+              زبان برای فرار از ایران
+            </p>
           </div>
 
           <nav className="space-y-1.5">
@@ -67,13 +62,13 @@ export function DesktopSidebar() {
 
         <NavLink
           to={user ? '/settings' : '/login'}
-          className="flex items-center gap-2.5 rounded-2xl border border-forest-600/20 bg-forest-50/70 px-3.5 py-3 text-xs font-semibold text-forest-900 transition hover:bg-forest-100/80 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+          className="flex items-center gap-2.5 rounded-2xl border border-forest-600/15 bg-forest-50/70 px-3.5 py-3 text-xs font-semibold text-forest-900 transition hover:bg-forest-100/80 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
         >
           <LogIn className="h-4 w-4 text-forest-600 dark:text-forest-400" />
           <div className="min-w-0 flex-1">
             <p className="truncate">{user ? user.displayName : 'ورود به حساب کاربری'}</p>
             <p className="text-[10px] font-normal text-forest-700/75 dark:text-parchment-200/70">
-              {user ? 'همگام‌سازی فعال' : 'حالت مهمان (ذخیره محلی)'}
+              {user ? 'همگام‌سازی فعال' : 'حالت مهمان'}
             </p>
           </div>
         </NavLink>

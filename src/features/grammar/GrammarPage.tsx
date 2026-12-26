@@ -17,10 +17,10 @@ export function GrammarPage() {
         <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">آموزش و مرور گرامر</h2>
       </div>
 
-      {isLoading && <div className="lamp-card rounded-3xl p-6 text-center text-sm">در حال بارگذاری گرامر...</div>}
+      {isLoading && <div className="app-card rounded-3xl p-6 text-center text-sm">در حال بارگذاری گرامر...</div>}
 
       {unit?.grammar.map((lesson) => (
-        <section key={lesson.id} className="lamp-card space-y-4 rounded-3xl p-5">
+        <section key={lesson.id} className="app-card space-y-4 rounded-3xl p-5">
           <div>
             <span className="rounded-full bg-forest-600/12 px-2.5 py-0.5 text-[11px] font-bold text-forest-800 dark:bg-forest-400/15 dark:text-forest-300">
               {lesson.level}

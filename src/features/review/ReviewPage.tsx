@@ -57,7 +57,7 @@ export function ReviewPage() {
 
   if (isDone) {
     return (
-      <div className="lamp-card mx-auto max-w-lg rounded-3xl p-8 text-center">
+      <div className="app-card mx-auto max-w-lg rounded-3xl p-8 text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-forest-600 dark:text-forest-400" />
         <h2 className="mt-3 text-xl font-extrabold text-forest-950 dark:text-parchment-50">
           جلسه مرور با موفقیت تمام شد
@@ -82,7 +82,7 @@ export function ReviewPage() {
   }
 
   if (!currentCard) {
-    return <div className="lamp-card rounded-3xl p-6 text-center text-sm">در حال آماده‌سازی کارت‌های مرور...</div>;
+    return <div className="app-card rounded-3xl p-6 text-center text-sm">در حال آماده‌سازی کارت‌های مرور...</div>;
   }
 
   return (
@@ -92,7 +92,7 @@ export function ReviewPage() {
         <span>امتیاز جلسه: {sessionScore}</span>
       </div>
 
-      <div className="lamp-card flex min-h-[320px] flex-col justify-between rounded-3xl p-6">
+      <div className="app-card flex min-h-[320px] flex-col justify-between rounded-3xl p-6">
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-forest-600/12 px-3 py-1 text-xs font-bold text-forest-800 dark:text-forest-300">
             {currentCard.partOfSpeech} · {currentCard.level}
