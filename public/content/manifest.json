@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updatedAt": "2026-12-26T00:00:00Z",
+  "updatedAt": "2026-12-26T12:45:17.590528+00:00",
   "units": [
     {
       "id": "unit-10",
@@ -11,5 +11,19 @@
       "wordCount": 5,
       "grammarCount": 2
     }
-  ]
+  ],
+  "syncedSources": {
+    "vocabularySheet": {
+      "file": "vocabulary/class-vocab.json",
+      "count": 570
+    },
+    "grammarHandbook": {
+      "file": "grammar/grammar-handbook.json",
+      "count": 34
+    },
+    "englishClass": {
+      "file": "units/english-class.json",
+      "count": 3
+    }
+  }
 }
