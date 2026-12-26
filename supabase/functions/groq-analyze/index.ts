@@ -287,7 +287,6 @@ Deno.serve(async (req) => {
           model,
           temperature: 0.45,
           max_tokens: MAX_OUTPUT_TOKENS,
-          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
           messages: [
             { role: 'system', content: prompts.systemPrompt },
             { role: 'user', content: prompts.userPrompt },

@@ -74,7 +74,19 @@ export async function runLessonAI(params: {
     });
 
     if (error) {
-      throw new Error(`خطا در فراخوانی دستیار هوشمند درس: ${error.message}`);
+      let detail = error.message;
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const errBody = (await ctx.json()) as { error?: string; message?: string };
+          if (errBody?.error || errBody?.message) {
+            detail = `${errBody.error || errBody.message} (HTTP ${ctx.status})`;
+          }
+        } catch {
+          // ignore parse failure
+        }
+      }
+      throw new Error(`خطا در فراخوانی دستیار هوشمند درس: ${detail}`);
     }
 
     output = ((data as { output?: string })?.output ?? '').trim();
