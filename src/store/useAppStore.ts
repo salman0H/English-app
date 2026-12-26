@@ -14,12 +14,14 @@ interface AppState {
   dailyGoalMinutes: number;
   dailyWordGoal: number;
   customDisplayName: string;
+  dailyShuffleSalt: number;
   user: AuthUserSummary | null;
   activeSessionStartedAt: number | null;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   setDailyGoalMinutes: (minutes: number) => void;
   setCustomDisplayName: (name: string) => void;
+  bumpDailyShuffle: () => void;
   setUser: (user: AuthUserSummary | null) => void;
   startStudySession: () => void;
   endStudySession: () => void;
@@ -30,8 +32,9 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       theme: 'light',
       dailyGoalMinutes: 30,
-      dailyWordGoal: 20,
+      dailyWordGoal: 12,
       customDisplayName: '',
+      dailyShuffleSalt: 0,
       user: null,
       activeSessionStartedAt: null,
       toggleTheme: () =>
@@ -48,6 +51,8 @@ export const useAppStore = create<AppState>()(
             user: state.user ? { ...state.user, displayName: trimmed || state.user.displayName } : null,
           };
         }),
+      bumpDailyShuffle: () =>
+        set((state) => ({ dailyShuffleSalt: state.dailyShuffleSalt + 1 })),
       setUser: (user) =>
         set((state) => ({
           user,

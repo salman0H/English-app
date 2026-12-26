@@ -1,33 +1,63 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Clock, Loader2, Lock, Send } from 'lucide-react';
+import {
+  BookOpenCheck,
+  Check,
+  Clock,
+  Loader2,
+  Lock,
+  MessageCircle,
+  PenTool,
+  RefreshCw,
+  Send,
+  Shuffle,
+  Wand2,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useCurriculumPack } from '../../data/content/roadmap';
 import { addDailyScore, db } from '../../data/db/dexie';
-import { GROQ_PRESETS, runGroqAnalysis } from '../../data/groq/client';
+import { runLessonAI } from '../../data/groq/client';
+import { BiDiLines } from '../../design-system/BiDiLines';
 import { useAppStore } from '../../store/useAppStore';
+
+type StudioTab = 'writing-feedback' | 'writing-model' | 'speaking-drills';
 
 export function GroqAnalyzerPage() {
   const [searchParams] = useSearchParams();
-  const initialPreset = searchParams.get('preset');
+  const initialTab = searchParams.get('preset');
 
   const user = useAppStore((s) => s.user);
-  const [selectedPresetId, setSelectedPresetId] = useState(
-    GROQ_PRESETS.some((p) => p.id === initialPreset) ? initialPreset! : GROQ_PRESETS[0].id,
-  );
-  const [inputText, setInputText] = useState('');
+  const bumpDailyShuffle = useAppStore((s) => s.bumpDailyShuffle);
+  const { pack, isLoading } = useCurriculumPack();
+
+  const resolveTab = (raw: string | null): StudioTab => {
+    if (raw === 'speaking-drills') return 'speaking-drills';
+    if (raw === 'writing-model') return 'writing-model';
+    return 'writing-feedback';
+  };
+
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => resolveTab(initialTab));
+  const [userWriting, setUserWriting] = useState('');
   const [output, setOutput] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [variation, setVariation] = useState(1);
 
   const history = useLiveQuery(() => db.groqAnalyses.orderBy('id').reverse().limit(5).toArray(), []);
 
   useEffect(() => {
-    if (initialPreset && GROQ_PRESETS.some((p) => p.id === initialPreset)) {
-      setSelectedPresetId(initialPreset);
+    if (initialTab) {
+      setActiveTab(resolveTab(initialTab));
     }
-  }, [initialPreset]);
+  }, [initialTab]);
 
-  const activePreset = GROQ_PRESETS.find((p) => p.id === selectedPresetId) ?? GROQ_PRESETS[0];
+  // پاک‌کردن خروجی قبلی هنگام تعویض تب
+  function switchTab(tab: StudioTab) {
+    setActiveTab(tab);
+    setOutput('');
+    setError('');
+    setVariation(1);
+  }
 
   if (!user) {
     return (
@@ -36,10 +66,10 @@ export function GroqAnalyzerPage() {
           <Lock className="h-6 w-6" />
         </span>
         <h2 className="mt-4 text-lg font-extrabold text-forest-950 dark:text-parchment-50">
-          تحلیل متن با Groq مخصوص کاربران واردشده است
+          تمرین هوشمند درس مخصوص کاربران واردشده است
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-forest-800/80 dark:text-parchment-200/75">
-          برای استفاده از پرامپت‌های آماده و ذخیره تاریخچه تحلیل‌ها بدون نیاز به تنظیم کلید API، وارد حساب کاربری خود شو.
+          برای نوشتن رایتینگ هدفمند بر اساس لغات و گرامر درس امروز و گرفتن فیدبک دقیق از Groq، وارد حساب کاربری خود شو.
         </p>
         <Link
           to="/login"
@@ -51,162 +81,297 @@ export function GroqAnalyzerPage() {
     );
   }
 
-  async function handleAnalyze(e: React.FormEvent) {
-    e.preventDefault();
-    if (!inputText.trim()) return;
+  if (isLoading || !pack) {
+    return <div className="app-card rounded-3xl p-6 text-center text-sm">در حال آماده‌سازی بسته تمرینی امروز...</div>;
+  }
+
+  const { writingTask } = pack;
+  const normalizedWriting = userWriting.toLowerCase();
+  const usedTargetWords = writingTask.targetWords.filter((word) =>
+    normalizedWriting.includes(word.toLowerCase().split(' ')[0]),
+  );
+
+  async function handleRunTask(nextVariation = 1) {
+    if (!pack) return;
+    if (activeTab === 'writing-feedback' && userWriting.trim().length < 20) {
+      setError('لطفاً دست‌کم چند جمله انگلیسی برای تمرین این درس بنویس تا فیدبک دقیق تولید شود.');
+      return;
+    }
 
     setLoading(true);
     setError('');
     setOutput('');
+    setVariation(nextVariation);
 
     try {
-      const result = await runGroqAnalysis({
-        text: inputText,
-        preset: activePreset,
+      const taskType =
+        activeTab === 'writing-feedback'
+          ? 'lesson_writing_feedback'
+          : activeTab === 'writing-model'
+            ? 'lesson_writing_model'
+            : 'lesson_speaking_coach';
+
+      const historyLabel =
+        activeTab === 'writing-feedback'
+          ? `فیدبک رایتینگ درس: ${writingTask.grammarFocus}`
+          : activeTab === 'writing-model'
+            ? `نمونه رایتینگ درس: ${writingTask.grammarFocus}`
+            : `تمرین مکالمه درس: ${writingTask.grammarFocus}`;
+
+      const res = await runLessonAI({
+        taskType,
+        historyLabel,
+        context: {
+          unitTitle: pack.packTitle,
+          grammarTitle: writingTask.grammarFocus,
+          grammarSummary: pack.primaryGrammar?.summaryFa,
+          targetWords: writingTask.targetWords,
+          writingTask: writingTask.instructionFa,
+          userWriting: activeTab === 'writing-feedback' ? userWriting.trim() : undefined,
+          variation: nextVariation,
+        },
       });
 
-      setOutput(result.output);
-      if (!result.fromCache) {
-        await db.groqAnalyses.add({
-          inputHash: result.inputHash,
-          presetId: activePreset.id,
-          presetTitle: activePreset.title,
-          inputText: inputText.trim(),
-          outputMarkdown: result.output,
-          model: result.model,
-          createdAt: new Date().toISOString(),
-        });
-        await addDailyScore(15);
+      setOutput(res.output);
+      if (!res.fromCache) {
+        await addDailyScore(activeTab === 'writing-feedback' ? 20 : 12);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطای ناشناخته در اجرای تحلیل');
+      setError(err instanceof Error ? err.message : 'خطا در اجرای تمرین هوشمند');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="space-y-5">
-      <div className="px-1">
-        <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">
-          تحلیل متن آموزشی (Groq)
-        </h2>
-        <p className="mt-1 text-xs text-forest-800/80 dark:text-parchment-200/75">
-          یک پرامپت آماده انتخاب کن، متن انگلیسی یا تمرین خودت را بده و تحلیل دقیق بگیر.
-        </p>
-      </div>
-
-      {/* انتخابگر پرامپت‌های آماده */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {GROQ_PRESETS.map((preset) => {
-          const isSelected = preset.id === activePreset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => setSelectedPresetId(preset.id)}
-              className={`rounded-2xl border p-3.5 text-right transition ${
-                isSelected
-                  ? 'border-forest-600 bg-forest-600 text-parchment-50 shadow-sm dark:border-forest-400 dark:bg-forest-500'
-                  : 'app-card text-forest-950 hover:border-forest-600/40 dark:text-parchment-100'
-              }`}
-            >
-              <p className="text-xs font-extrabold">{preset.title}</p>
-              <p
-                className={`mt-1 text-[11px] leading-relaxed ${
-                  isSelected ? 'text-parchment-100/90' : 'text-forest-800/70 dark:text-parchment-200/70'
-                }`}
-              >
-                {preset.shortDesc}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* فرم ورود متن */}
-      <form onSubmit={handleAnalyze} className="app-card space-y-4 rounded-3xl p-5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2 px-1">
         <div>
-          <label className="mb-1.5 block text-xs font-bold text-forest-900 dark:text-parchment-100">
-            متن آموزشی یا تمرین شما
-          </label>
-          <textarea
-            rows={5}
-            dir="auto"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={activePreset.placeholder}
-            className="w-full rounded-2xl border border-forest-600/20 bg-white/85 p-3.5 text-sm leading-relaxed text-forest-950 outline-none focus:border-forest-600 dark:border-white/10 dark:bg-black/25 dark:text-parchment-50"
-          />
+          <p className="text-xs font-semibold text-forest-700 dark:text-forest-300">
+            متصل به بسته رندوم امروز (بدون پرامپت آزاد)
+          </p>
+          <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">
+            تمرین هوشمند درس
+          </h2>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            bumpDailyShuffle();
+            setOutput('');
+            setError('');
+          }}
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-forest-600/15 bg-white/80 px-3 py-1.5 text-xs font-bold text-forest-800 transition hover:bg-forest-500/10 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+        >
+          <Shuffle className="h-3.5 w-3.5" />
+          <span>تغییر رندوم درس</span>
+        </button>
+      </div>
+
+      {/* خلاصه کانتکست درس فعال (لغات هدف + گرامر هدف) */}
+      <section className="app-card space-y-3 rounded-3xl p-4">
+        <div dir="ltr" className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-left text-sm font-extrabold text-forest-950 dark:text-parchment-50">
+            {writingTask.grammarFocus}
+          </span>
+          <span className="rounded-md bg-forest-600/12 px-2 py-0.5 text-[10px] font-bold text-forest-800 dark:bg-forest-400/15 dark:text-forest-300">
+            گرامر هدف امروز
+          </span>
+        </div>
+
+        <div className="border-t border-forest-600/10 pt-2.5 dark:border-white/8">
+          <p className="mb-2 text-[11px] font-bold text-forest-700/80 dark:text-forest-300/80">
+            لغات هدف این تمرین ({usedTargetWords.length}/{writingTask.targetWords.length} استفاده‌شده در متن):
+          </p>
+          <div dir="ltr" className="flex flex-wrap gap-1.5">
+            {writingTask.targetWords.map((word) => {
+              const isUsed = usedTargetWords.includes(word);
+              return (
+                <span
+                  key={word}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-semibold transition ${
+                    isUsed
+                      ? 'bg-forest-600 text-parchment-50 dark:bg-forest-500'
+                      : 'border border-forest-600/15 bg-white/80 text-forest-900 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100'
+                  }`}
+                >
+                  {isUsed && <Check className="h-3 w-3" />}
+                  <span>{word}</span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* سه حالت کنترل‌شده و ساختاریافته */}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={() => switchTab('writing-feedback')}
+          className={`flex flex-col items-center gap-1 rounded-2xl border p-3 text-center transition ${
+            activeTab === 'writing-feedback'
+              ? 'border-forest-600 bg-forest-600 text-parchment-50 shadow-sm dark:border-forest-400 dark:bg-forest-500'
+              : 'app-card text-forest-900 dark:text-parchment-100'
+          }`}
+        >
+          <PenTool className="h-4 w-4" />
+          <span className="text-[11px] font-bold">رایتینگ و فیدبک</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchTab('writing-model')}
+          className={`flex flex-col items-center gap-1 rounded-2xl border p-3 text-center transition ${
+            activeTab === 'writing-model'
+              ? 'border-forest-600 bg-forest-600 text-parchment-50 shadow-sm dark:border-forest-400 dark:bg-forest-500'
+              : 'app-card text-forest-900 dark:text-parchment-100'
+          }`}
+        >
+          <BookOpenCheck className="h-4 w-4" />
+          <span className="text-[11px] font-bold">نمونه رایتینگ درس</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchTab('speaking-drills')}
+          className={`flex flex-col items-center gap-1 rounded-2xl border p-3 text-center transition ${
+            activeTab === 'speaking-drills'
+              ? 'border-forest-600 bg-forest-600 text-parchment-50 shadow-sm dark:border-forest-400 dark:bg-forest-500'
+              : 'app-card text-forest-900 dark:text-parchment-100'
+          }`}
+        >
+          <MessageCircle className="h-4 w-4" />
+          <span className="text-[11px] font-bold">تمرین مکالمه</span>
+        </button>
+      </div>
+
+      {/* پنل فعال هر حالت */}
+      <section className="app-card space-y-4 rounded-3xl p-5">
+        {activeTab === 'writing-feedback' && (
+          <>
+            <div className="rounded-2xl bg-forest-50/80 p-3.5 text-xs leading-relaxed text-forest-900 dark:bg-white/5 dark:text-parchment-100">
+              <p className="font-bold text-forest-800 dark:text-forest-300">مأموریت نگارش امروز:</p>
+              <p className="mt-1">{writingTask.instructionFa}</p>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-forest-900 dark:text-parchment-100">
+                متن انگلیسی خودت را برای این درس بنویس (حداکثر ۱۸۰۰ کاراکتر):
+              </label>
+              <textarea
+                rows={5}
+                dir="ltr"
+                maxLength={1800}
+                value={userWriting}
+                onChange={(e) => setUserWriting(e.target.value)}
+                placeholder="Write a short paragraph using today's target words and grammar..."
+                className="ltr-text w-full rounded-2xl border border-forest-600/20 bg-white/85 p-3.5 text-sm leading-relaxed text-forest-950 outline-none focus:border-forest-600 dark:border-white/10 dark:bg-black/25 dark:text-parchment-50"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={loading || userWriting.trim().length < 20}
+              onClick={() => void handleRunTask(1)}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-forest-600 py-3 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-50 dark:bg-forest-500"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              <span>{loading ? 'در حال ارزیابی رایتینگ بر اساس درس...' : 'دریافت فیدبک بر اساس لغات و گرامر درس'}</span>
+            </button>
+          </>
+        )}
+
+        {activeTab === 'writing-model' && (
+          <div className="space-y-3">
+            <p className="text-xs leading-relaxed text-forest-800/85 dark:text-parchment-200/80">
+              یک پاراگراف نمونه در سطح B2 با استفاده از همین لغات و گرامر بسته امروز ساخته می‌شود تا نحوه به‌کارگیری طبیعی آن‌ها را ببینی.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleRunTask(1)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-forest-600 py-3 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-50 dark:bg-forest-500"
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+                <span>{loading ? 'در حال نگارش نمونه درس...' : 'ساخت نمونه رایتینگ برای این درس'}</span>
+              </button>
+              {output && !loading && (
+                <button
+                  type="button"
+                  onClick={() => void handleRunTask(variation + 1)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-forest-600/20 px-4 py-3 text-xs font-bold text-forest-800 dark:border-white/10 dark:text-parchment-100"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>نمونه جدید</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'speaking-drills' && (
+          <div className="space-y-3">
+            <p className="text-xs leading-relaxed text-forest-800/85 dark:text-parchment-200/80">
+              ۳ سؤال واقعی مکالمه همراه با جمله‌سازهای پیشنهادی دقیقاً بر اساس لغات و گرامر امروز ساخته می‌شود.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleRunTask(1)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-forest-600 py-3 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-50 dark:bg-forest-500"
+              >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />}
+                <span>{loading ? 'در حال ساخت تمرین مکالمه...' : 'تولید سؤال‌های مکالمه این درس'}</span>
+              </button>
+              {output && !loading && (
+                <button
+                  type="button"
+                  onClick={() => void handleRunTask(variation + 1)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-forest-600/20 px-4 py-3 text-xs font-bold text-forest-800 dark:border-white/10 dark:text-parchment-100"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>سؤال‌های جدید</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {error && (
           <p className="rounded-2xl bg-rose-600/12 px-3.5 py-2.5 text-xs font-semibold text-rose-900 dark:text-rose-200">
             {error}
           </p>
         )}
+      </section>
 
-        <button
-          type="submit"
-          disabled={loading || !inputText.trim()}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-forest-600 py-3 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-50 dark:bg-forest-500"
-        >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          <span>{loading ? 'در حال تحلیل با Groq...' : `اجرای تحلیل: ${activePreset.title}`}</span>
-        </button>
-      </form>
-
-      {/* نتیجه تحلیل */}
+      {/* خروجی ساختاریافته Groq */}
       {output && (
         <section className="app-card rounded-3xl p-5">
           <h3 className="mb-3 text-sm font-extrabold text-forest-900 dark:text-forest-300">
-            خروجی تحلیل آموزشی
+            نتیجه تمرین هوشمند
           </h3>
-          <div className="space-y-1.5 text-sm leading-7 text-forest-950 dark:text-parchment-100">
-            {output.split('\n').map((line, idx) => {
-              const hasPersian = /[\u0600-\u06FF]/.test(line);
-              return (
-                <p
-                  key={idx}
-                  dir={hasPersian ? 'rtl' : 'ltr'}
-                  className={`min-h-[1.25rem] ${hasPersian ? 'text-right' : 'ltr-text'}`}
-                >
-                  {line}
-                </p>
-              );
-            })}
-          </div>
+          <BiDiLines text={output} />
         </section>
       )}
 
-      {/* تاریخچه تحلیل‌های اخیر */}
+      {/* تاریخچه تمرین‌های اخیر */}
       {history && history.length > 0 && (
         <section className="space-y-2.5">
           <h3 className="flex items-center gap-1.5 px-1 text-xs font-bold text-forest-800/80 dark:text-parchment-200/80">
             <Clock className="h-3.5 w-3.5" />
-            <span>تحلیل‌های اخیر</span>
+            <span>تمرین‌های هوشمند اخیر</span>
           </h3>
           {history.map((item) => (
             <details key={item.id} className="app-card rounded-2xl p-3.5">
               <summary className="cursor-pointer text-right text-xs font-bold text-forest-950 dark:text-parchment-50">
-                {item.presetTitle} —{' '}
-                <span className="font-normal text-forest-700 dark:text-parchment-200/75">
-                  {item.inputText.slice(0, 65)}...
-                </span>
+                {item.presetTitle}
               </summary>
-              <div className="mt-3 space-y-1 border-t border-forest-600/15 pt-3 text-xs leading-6 text-forest-900 dark:border-white/10 dark:text-parchment-100">
-                {item.outputMarkdown.split('\n').map((line, idx) => {
-                  const hasPersian = /[\u0600-\u06FF]/.test(line);
-                  return (
-                    <p
-                      key={idx}
-                      dir={hasPersian ? 'rtl' : 'ltr'}
-                      className={`min-h-[1rem] ${hasPersian ? 'text-right' : 'ltr-text'}`}
-                    >
-                      {line}
-                    </p>
-                  );
-                })}
+              <div className="mt-3 border-t border-forest-600/15 pt-3 dark:border-white/10">
+                <BiDiLines text={item.outputMarkdown} compact />
               </div>
             </details>
           ))}

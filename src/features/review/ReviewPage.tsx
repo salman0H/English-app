@@ -1,7 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, RotateCcw, Volume2 } from 'lucide-react';
+import { CheckCircle2, RotateCcw, Shuffle, Volume2 } from 'lucide-react';
 import { useState } from 'react';
-import { fetchUnitContent } from '../../data/content/loader';
+import { useCurriculumPack } from '../../data/content/roadmap';
 import { addDailyScore, db, enqueueSync } from '../../data/db/dexie';
 import { flushSyncOutbox, scheduleSyncFlush } from '../../data/sync/syncEngine';
 import { scheduleNextReview, type ReviewRating } from '../../engine/fsrs/scheduler';
@@ -16,16 +15,14 @@ const RATING_BUTTONS: Array<{ rating: ReviewRating; label: string; points: numbe
 
 export function ReviewPage() {
   const userId = useAppStore((s) => s.user?.id);
+  const bumpDailyShuffle = useAppStore((s) => s.bumpDailyShuffle);
+  const { pack, isLoading } = useCurriculumPack();
+
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [sessionScore, setSessionScore] = useState(0);
 
-  const { data: unit } = useQuery({
-    queryKey: ['unit-10'],
-    queryFn: () => fetchUnitContent('units/unit-10.json'),
-  });
-
-  const cards = unit?.vocabulary ?? [];
+  const cards = pack?.reviewQueue ?? [];
   const currentCard = cards[index];
   const isDone = cards.length > 0 && index >= cards.length;
 
@@ -96,24 +93,39 @@ export function ReviewPage() {
         <p className="mt-2 text-sm text-forest-800/80 dark:text-parchment-200/80">
           در این نوبت <span className="font-extrabold text-forest-700 dark:text-amber-300">{sessionScore} امتیاز</span> به دست آوردی و زمان مرور بعدی هر لغت با الگوریتم FSRS ذخیره شد.
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            setIndex(0);
-            setSessionScore(0);
-            setRevealed(false);
-          }}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-forest-600 px-5 py-2.5 text-sm font-bold text-parchment-50 hover:bg-forest-700"
-        >
-          <RotateCcw className="h-4 w-4" />
-          <span>مرور مجدد کارت‌ها</span>
-        </button>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              bumpDailyShuffle();
+              setIndex(0);
+              setSessionScore(0);
+              setRevealed(false);
+            }}
+            className="inline-flex items-center gap-2 rounded-full bg-forest-600 px-5 py-2.5 text-sm font-bold text-parchment-50 hover:bg-forest-700"
+          >
+            <Shuffle className="h-4 w-4" />
+            <span>دور جدید با کارت‌های رندوم</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIndex(0);
+              setSessionScore(0);
+              setRevealed(false);
+            }}
+            className="inline-flex items-center gap-2 rounded-full border border-forest-600/20 px-4 py-2.5 text-sm font-bold text-forest-800 dark:border-white/15 dark:text-parchment-100"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>مرور همین دسته</span>
+          </button>
+        </div>
       </div>
     );
   }
 
-  if (!currentCard) {
-    return <div className="app-card rounded-3xl p-6 text-center text-sm">در حال آماده‌سازی کارت‌های مرور...</div>;
+  if (isLoading || !currentCard) {
+    return <div className="app-card rounded-3xl p-6 text-center text-sm">در حال آماده‌سازی کارت‌های رندوم مرور...</div>;
   }
 
   return (
@@ -142,9 +154,11 @@ export function ReviewPage() {
           <h2 dir="ltr" className="text-center text-3xl font-extrabold tracking-tight text-forest-950 dark:text-parchment-50">
             {currentCard.word}
           </h2>
-          <p dir="ltr" className="mt-1 text-center font-mono text-sm text-forest-700/80 dark:text-parchment-200/70">
-            {currentCard.phonetic}
-          </p>
+          {currentCard.phonetic && (
+            <p dir="ltr" className="mt-1 text-center font-mono text-sm text-forest-700/80 dark:text-parchment-200/70">
+              {currentCard.phonetic}
+            </p>
+          )}
 
           {revealed && (
             <div className="mt-6 space-y-3 border-t border-forest-600/15 pt-5 dark:border-white/10">

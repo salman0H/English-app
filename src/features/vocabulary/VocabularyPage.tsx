@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import { Bookmark, ChevronLeft, Search, Volume2, X } from 'lucide-react';
+import { Bookmark, ChevronLeft, Loader2, Lock, RefreshCw, Search, Shuffle, Volume2, Wand2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { fetchUnitContent } from '../../data/content/loader';
-import { db } from '../../data/db/dexie';
+import { Link } from 'react-router-dom';
+import { useCurriculumPack } from '../../data/content/roadmap';
+import { addDailyScore, db } from '../../data/db/dexie';
+import { runLessonAI } from '../../data/groq/client';
+import { BiDiLines } from '../../design-system/BiDiLines';
+import { useAppStore } from '../../store/useAppStore';
 import type { VocabularyItem } from '../../types/content';
-import { useLiveQuery } from 'dexie-react-hooks';
 
 function speakWord(text: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -15,26 +17,40 @@ function speakWord(text: string) {
   window.speechSynthesis.speak(utterance);
 }
 
+interface ExpandState {
+  loading: boolean;
+  output: string;
+  error: string;
+  variation: number;
+}
+
 export function VocabularyPage() {
+  const user = useAppStore((s) => s.user);
+  const bumpDailyShuffle = useAppStore((s) => s.bumpDailyShuffle);
+  const { pool, pack, isLoading, vocabStates } = useCurriculumPack();
+
   const [selected, setSelected] = useState<VocabularyItem | null>(null);
+  const [viewMode, setViewMode] = useState<'today' | 'all'>('today');
   const [query, setQuery] = useState('');
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(24);
+  const [expandStates, setExpandStates] = useState<Record<string, ExpandState>>({});
 
-  const { data: unit, isLoading } = useQuery({
-    queryKey: ['unit-10'],
-    queryFn: () => fetchUnitContent('units/unit-10.json'),
-  });
-
-  const savedStates = useLiveQuery(() => db.userVocabulary.toArray(), []);
   const bookmarkMap = useMemo(
-    () => new Map((savedStates ?? []).map((s) => [s.contentId, s.isBookmarked])),
-    [savedStates]
+    () => new Map(vocabStates.map((s) => [s.contentId, s.isBookmarked])),
+    [vocabStates],
   );
 
+  const sourceList = useMemo(() => {
+    if (query.trim() || onlyBookmarked || viewMode === 'all') {
+      return pool?.allVocabulary ?? [];
+    }
+    return pack?.dailyVocabulary ?? [];
+  }, [query, onlyBookmarked, viewMode, pool?.allVocabulary, pack?.dailyVocabulary]);
+
   const filteredVocab = useMemo(() => {
-    const list = unit?.vocabulary ?? [];
     const normalized = query.trim().toLowerCase();
-    return list.filter((item) => {
+    return sourceList.filter((item) => {
       if (onlyBookmarked && !bookmarkMap.get(item.id)) return false;
       if (!normalized) return true;
       return (
@@ -43,7 +59,10 @@ export function VocabularyPage() {
         item.partOfSpeech.toLowerCase().includes(normalized)
       );
     });
-  }, [unit?.vocabulary, query, onlyBookmarked, bookmarkMap]);
+  }, [sourceList, query, onlyBookmarked, bookmarkMap]);
+
+  const shownVocab = filteredVocab.slice(0, visibleCount);
+  const todayWords = (pack?.dailyVocabulary ?? []).slice(0, 8).map((v) => v.word);
 
   async function toggleBookmark(item: VocabularyItem) {
     const existing = await db.userVocabulary.get(item.id);
@@ -67,18 +86,117 @@ export function VocabularyPage() {
     }
   }
 
+  async function handleExpandWord(item: VocabularyItem, nextVariation?: number) {
+    const current = expandStates[item.id];
+    const variation = nextVariation ?? (current?.variation ?? 1);
+
+    setExpandStates((prev) => ({
+      ...prev,
+      [item.id]: {
+        loading: true,
+        output: prev[item.id]?.output ?? '',
+        error: '',
+        variation,
+      },
+    }));
+
+    try {
+      const res = await runLessonAI({
+        taskType: 'vocab_expand',
+        historyLabel: `لغات مرتبط با ${item.word}`,
+        context: {
+          unitTitle: pack?.packTitle ?? 'بسته مطالعه امروز',
+          focusWord: item.word,
+          focusMeaningFa: item.meaningFa,
+          focusPos: item.partOfSpeech,
+          targetWords: todayWords,
+          variation,
+        },
+      });
+
+      setExpandStates((prev) => ({
+        ...prev,
+        [item.id]: {
+          loading: false,
+          output: res.output,
+          error: '',
+          variation,
+        },
+      }));
+
+      if (!res.fromCache) {
+        await addDailyScore(8);
+      }
+    } catch (err) {
+      setExpandStates((prev) => ({
+        ...prev,
+        [item.id]: {
+          loading: false,
+          output: prev[item.id]?.output ?? '',
+          error: err instanceof Error ? err.message : 'خطا در دریافت لغات مرتبط',
+          variation,
+        },
+      }));
+    }
+  }
+
+  const selectedExpand = selected ? expandStates[selected.id] : undefined;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between px-1">
+      <div className="flex flex-wrap items-end justify-between gap-2 px-1">
         <div>
-          <p dir="ltr" className="text-right text-xs font-semibold text-forest-700 dark:text-forest-300">
-            {unit?.title ?? 'Unit 10 · Getting Better'}
+          <p className="text-xs font-semibold text-forest-700 dark:text-forest-300">
+            {viewMode === 'today' && !query.trim() && !onlyBookmarked
+              ? 'بسته رندوم امروز از منابع شما'
+              : 'کل بانک واژگان همگام‌سازی‌شده'}
           </p>
           <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">بانک واژگان درس</h2>
         </div>
-        <span className="rounded-full bg-forest-500/15 px-3 py-1 text-xs font-bold text-forest-800 dark:text-forest-300">
-          {filteredVocab.length} لغت
-        </span>
+
+        <div className="flex items-center gap-1.5">
+          <div className="flex rounded-2xl border border-forest-600/15 bg-white/80 p-1 dark:border-white/10 dark:bg-white/5">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('today');
+                setVisibleCount(24);
+              }}
+              className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
+                viewMode === 'today'
+                  ? 'bg-forest-600 text-parchment-50 dark:bg-forest-500'
+                  : 'text-forest-800/75 dark:text-parchment-200/75'
+              }`}
+            >
+              امروز ({pack?.dailyVocabulary.length ?? 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('all');
+                setVisibleCount(24);
+              }}
+              className={`rounded-xl px-3 py-1 text-xs font-bold transition ${
+                viewMode === 'all'
+                  ? 'bg-forest-600 text-parchment-50 dark:bg-forest-500'
+                  : 'text-forest-800/75 dark:text-parchment-200/75'
+              }`}
+            >
+              همه ({pool?.allVocabulary.length ?? 0})
+            </button>
+          </div>
+
+          {viewMode === 'today' && (
+            <button
+              type="button"
+              onClick={bumpDailyShuffle}
+              title="تولید بسته رندوم جدید"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-forest-600/15 bg-white/80 text-forest-800 transition hover:bg-forest-500/10 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+            >
+              <Shuffle className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* جستجو و فیلتر نشان‌شده‌ها */}
@@ -88,8 +206,11 @@ export function VocabularyPage() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="جستجوی لغت یا معنی فارسی..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleCount(24);
+            }}
+            placeholder="جستجو در همه لغات یا معنی فارسی..."
             className="w-full rounded-2xl border border-forest-600/15 bg-white/80 py-2.5 pr-10 pl-3.5 text-sm text-forest-950 outline-none transition placeholder:text-forest-700/45 focus:border-forest-500 dark:border-white/10 dark:bg-white/5 dark:text-parchment-50 dark:placeholder:text-parchment-200/40"
           />
         </div>
@@ -116,7 +237,7 @@ export function VocabularyPage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {filteredVocab.map((item) => {
+        {shownVocab.map((item) => {
           const isBookmarked = bookmarkMap.get(item.id) ?? false;
           return (
             <article
@@ -172,7 +293,7 @@ export function VocabularyPage() {
               {/* بخش پایینی: معنی فارسی راست‌چین + دعوت به مشاهده جزئیات */}
               <div dir="rtl" className="flex items-center justify-between gap-3">
                 <p className="text-sm font-bold leading-snug text-forest-900 dark:text-parchment-100">
-                  {item.meaningFa}
+                  {item.meaningFa || 'مشاهده تعریف و لغات مرتبط'}
                 </p>
                 <span className="flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-forest-700/75 transition group-hover:text-forest-900 dark:text-forest-300/80 dark:group-hover:text-forest-200">
                   <span>جزئیات</span>
@@ -184,7 +305,17 @@ export function VocabularyPage() {
         })}
       </div>
 
-      {/* شیت جزئیات کامل لغت */}
+      {filteredVocab.length > visibleCount && (
+        <button
+          type="button"
+          onClick={() => setVisibleCount((c) => c + 24)}
+          className="w-full rounded-2xl border border-forest-600/20 bg-white/80 py-3 text-xs font-bold text-forest-900 transition hover:bg-forest-500/10 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+        >
+          نمایش لغات بیشتر ({filteredVocab.length - visibleCount} لغت باقی‌مانده)
+        </button>
+      )}
+
+      {/* شیت جزئیات کامل لغت + گسترش هوشمند با Groq */}
       {selected && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-sm sm:items-center sm:p-4"
@@ -196,7 +327,6 @@ export function VocabularyPage() {
           >
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-forest-900/15 dark:bg-white/15 sm:hidden" />
 
-            {/* هدر شیت: انگلیسی چپ‌چین و دکمه‌ها سمت راست */}
             <div dir="ltr" className="flex items-start justify-between gap-3">
               <div className="min-w-0 text-left">
                 <div className="flex flex-wrap items-center gap-2">
@@ -208,8 +338,9 @@ export function VocabularyPage() {
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-forest-700/80 dark:text-forest-300/85">
-                  <span className="font-mono">{selected.phonetic}</span>
-                  {selected.partOfSpeech ? ` · ${selected.partOfSpeech}` : ''}
+                  {selected.phonetic && <span className="font-mono">{selected.phonetic}</span>}
+                  {selected.phonetic && selected.partOfSpeech ? ' · ' : ''}
+                  {selected.partOfSpeech}
                 </p>
               </div>
 
@@ -246,15 +377,15 @@ export function VocabularyPage() {
             </div>
 
             <div className="mt-5 space-y-4 text-sm">
-              {/* بلوک مجزای معنی فارسی */}
-              <div dir="rtl" className="rounded-2xl bg-forest-50 p-4 text-right dark:bg-white/5">
-                <p className="text-[11px] font-bold text-forest-700/75 dark:text-forest-300/80">معنی فارسی</p>
-                <p className="mt-1 text-base font-extrabold text-forest-950 dark:text-parchment-50">
-                  {selected.meaningFa}
-                </p>
-              </div>
+              {selected.meaningFa && (
+                <div dir="rtl" className="rounded-2xl bg-forest-50 p-4 text-right dark:bg-white/5">
+                  <p className="text-[11px] font-bold text-forest-700/75 dark:text-forest-300/80">معنی فارسی</p>
+                  <p className="mt-1 text-base font-extrabold text-forest-950 dark:text-parchment-50">
+                    {selected.meaningFa}
+                  </p>
+                </div>
+              )}
 
-              {/* بلوک مجزای تعریف انگلیسی */}
               {selected.definitionEn && (
                 <div
                   dir="ltr"
@@ -266,6 +397,22 @@ export function VocabularyPage() {
                   <p className="mt-1 text-sm leading-relaxed text-forest-900 dark:text-parchment-100">
                     {selected.definitionEn}
                   </p>
+                </div>
+              )}
+
+              {selected.synonyms.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-xs font-bold text-forest-700 dark:text-forest-300">مترادف‌ها (Synonyms)</h4>
+                  <div dir="ltr" className="flex flex-wrap gap-2">
+                    {selected.synonyms.map((syn) => (
+                      <span
+                        key={syn}
+                        className="rounded-xl border border-forest-600/15 bg-forest-50/70 px-3 py-1 text-xs font-medium text-forest-900 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+                      >
+                        {syn}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -322,6 +469,67 @@ export function VocabularyPage() {
                   </div>
                 </div>
               )}
+
+              {/* بخش داینامیک Groq داخل شیت لغت: نمایش لغات مرتبط و مثال‌های تازه */}
+              <div className="border-t border-forest-600/12 pt-4 dark:border-white/10">
+                {!user ? (
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center gap-2 rounded-2xl bg-forest-500/10 px-3.5 py-2 text-xs font-bold text-forest-800 dark:text-forest-200"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>برای دریافت لغات مرتبط و مثال‌های جدید وارد حساب شو</span>
+                  </Link>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={selectedExpand?.loading}
+                        onClick={() => void handleExpandWord(selected, 1)}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-forest-600 px-4 py-2.5 text-xs font-bold text-parchment-50 transition hover:bg-forest-700 disabled:opacity-60 dark:bg-forest-500"
+                      >
+                        {selectedExpand?.loading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Wand2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {selectedExpand?.loading
+                            ? 'در حال استخراج لغات مرتبط...'
+                            : 'لغات مرتبط و کاربرد بیشتر در جمله'}
+                        </span>
+                      </button>
+
+                      {selectedExpand?.output && !selectedExpand.loading && (
+                        <button
+                          type="button"
+                          onClick={() => void handleExpandWord(selected, (selectedExpand.variation || 1) + 1)}
+                          className="inline-flex items-center gap-1.5 rounded-2xl border border-forest-600/20 bg-white/80 px-3 py-2 text-xs font-bold text-forest-800 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>پیشنهادهای جدیدتر</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {selectedExpand?.error && (
+                      <p className="rounded-2xl bg-rose-600/12 px-3 py-2 text-xs font-semibold text-rose-900 dark:text-rose-200">
+                        {selectedExpand.error}
+                      </p>
+                    )}
+
+                    {selectedExpand?.output && (
+                      <div className="rounded-2xl border border-forest-600/15 bg-forest-50/75 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                        <p className="mb-2 text-[11px] font-bold text-forest-700 dark:text-forest-300">
+                          لغات مرتبط و مثال‌های تازه (بر اساس درس امروز)
+                        </p>
+                        <BiDiLines text={selectedExpand.output} compact />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -1,9 +1,9 @@
 import {
   BarChart3,
   BookOpen,
-  FileSearch,
   Home,
   LogIn,
+  PenTool,
   RefreshCw,
   ScrollText,
   SlidersHorizontal,
@@ -16,7 +16,7 @@ const SIDEBAR_ITEMS = [
   { to: '/vocabulary', label: 'واژگان', icon: BookOpen },
   { to: '/grammar', label: 'آموزش گرامر', icon: ScrollText },
   { to: '/review', label: 'مرور هوشمند', icon: RefreshCw },
-  { to: '/analyze', label: 'تحلیل متن با Groq', icon: FileSearch },
+  { to: '/analyze', label: 'تمرین هوشمند درس', icon: PenTool },
   { to: '/progress', label: 'امتیاز و پیشرفت', icon: BarChart3 },
   { to: '/settings', label: 'تنظیمات', icon: SlidersHorizontal },
 ];

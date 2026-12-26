@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, FileSearch, Home, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, BookOpen, Home, PenTool, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const NAV_ITEMS = [
@@ -33,10 +33,10 @@ export function GlassBottomNav() {
           ))}
         </nav>
 
-        {/* دکمه دایره‌ای مجزا برای دسترسی سریع به تحلیلگر متن Groq */}
+        {/* دکمه دایره‌ای مجزا برای دسترسی سریع به تمرین هوشمند درس */}
         <NavLink
           to="/analyze"
-          title="تحلیلگر متن Groq"
+          title="تمرین هوشمند درس"
           className={({ isActive }) =>
             `flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-3 transition-transform active:scale-95 ${
               isActive
@@ -45,7 +45,7 @@ export function GlassBottomNav() {
             }`
           }
         >
-          <FileSearch className="h-5 w-5" />
+          <PenTool className="h-5 w-5" />
         </NavLink>
       </div>
     </div>
