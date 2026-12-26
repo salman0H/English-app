@@ -238,7 +238,9 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const apiKeyHeader = req.headers.get('apikey');
+    if ((!authHeader || !authHeader.startsWith('Bearer ')) && !apiKeyHeader) {
+      console.error('[groq-analyze] Rejected request: missing Authorization and apikey headers');
       return new Response(JSON.stringify({ error: 'Unauthorized: login required' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -5,7 +5,10 @@ import '@fontsource/vazirmatn/800.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { installGlobalErrorHandlers } from './data/logging/errorLogger';
 import './index.css';
+
+installGlobalErrorHandlers();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

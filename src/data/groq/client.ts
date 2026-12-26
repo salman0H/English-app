@@ -1,4 +1,5 @@
 import { db } from '../db/dexie';
+import { logAppError } from '../logging/errorLogger';
 import { supabase, supabaseAnonKey } from '../supabase/client';
 
 export type LessonAITaskType =
@@ -79,16 +80,39 @@ export async function runLessonAI(params: {
 
     if (error) {
       let detail = error.message;
+      let status: number | undefined;
       const ctx = (error as { context?: Response }).context;
       if (ctx && typeof ctx.json === 'function') {
+        status = ctx.status;
         try {
-          const errBody = (await ctx.json()) as { error?: string; message?: string };
+          const errBody = (await ctx.json()) as {
+            error?: string;
+            message?: string;
+            attemptedModels?: string[];
+          };
           if (errBody?.error || errBody?.message) {
             detail = `${errBody.error || errBody.message} (HTTP ${ctx.status})`;
           }
+          await logAppError('groq', detail, {
+            status: ctx.status,
+            details: {
+              fnName,
+              taskType: params.taskType,
+              hasSession: Boolean(sessionData.session),
+              attemptedModels: errBody?.attemptedModels,
+            },
+          });
         } catch {
-          // ignore parse failure
+          await logAppError('groq', detail, {
+            status: ctx.status,
+            details: { fnName, taskType: params.taskType, hasSession: Boolean(sessionData.session) },
+          });
         }
+      } else {
+        await logAppError('groq', detail, {
+          status,
+          details: { fnName, taskType: params.taskType, hasSession: Boolean(sessionData.session) },
+        });
       }
       throw new Error(`خطا در فراخوانی دستیار هوشمند درس: ${detail}`);
     }
@@ -105,16 +129,26 @@ export async function runLessonAI(params: {
       }),
     });
     if (!res.ok) {
-      throw new Error('خطا در ارتباط با سرور Groq');
+      await logAppError('groq', `Proxy returned HTTP ${res.status}`, {
+        status: res.status,
+        details: { proxyUrl, taskType: params.taskType },
+      });
+      throw new Error(`خطا در ارتباط با سرور Groq (HTTP ${res.status})`);
     }
     const data = (await res.json()) as { output?: string; model?: string };
     output = (data.output ?? '').trim();
     model = data.model ?? GROQ_DEFAULT_MODEL;
   } else {
+    await logAppError('groq', 'Supabase client is not configured at build time', {
+      details: { taskType: params.taskType },
+    });
     throw new Error('سرویس سرور Groq (Supabase Edge Function) هنوز متصل نشده است.');
   }
 
   if (!output) {
+    await logAppError('groq', 'Empty output returned from Groq function', {
+      details: { taskType: params.taskType, model },
+    });
     throw new Error('پاسخی از سرویس Groq دریافت نشد.');
   }
 

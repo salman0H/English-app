@@ -1,4 +1,5 @@
 import { db, type LocalDailyProgress, type LocalUserVocabulary } from '../db/dexie';
+import { logAppError } from '../logging/errorLogger';
 import { supabase } from '../supabase/client';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -13,13 +14,10 @@ function isRealSupabaseUser(userId: string | undefined): userId is string {
   return Boolean(userId && userId !== 'local-user' && supabase);
 }
 
-/**
- * اطمینان از وجود رکورد پروفایل در جدول profiles پیش از ذخیره امتیازها
- * (جلوگیری از خطای Foreign Key در جدول‌های daily_progress و user_vocabulary)
- */
+// Ensure profile row exists before upserting child tables with FK to profiles(id)
 export async function ensureUserProfile(userId: string, displayName?: string): Promise<void> {
   if (!isRealSupabaseUser(userId) || !supabase) return;
-  await supabase.from('profiles').upsert(
+  const { error } = await supabase.from('profiles').upsert(
     {
       id: userId,
       ...(displayName ? { display_name: displayName } : {}),
@@ -27,11 +25,13 @@ export async function ensureUserProfile(userId: string, displayName?: string): P
     },
     { onConflict: 'id' },
   );
+  if (error) {
+    await logAppError('sync', `Profile upsert failed: ${error.message}`, {
+      details: { code: error.code, hint: error.hint },
+    });
+  }
 }
 
-/**
- * زمان‌بندی همگام‌سازی دسته‌ای (Batch + Debounce)
- */
 export function scheduleSyncFlush(userId: string | undefined) {
   if (!isRealSupabaseUser(userId) || !navigator.onLine) return;
   if (flushTimer) clearTimeout(flushTimer);
@@ -72,7 +72,11 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
       const { error } = await supabase
         .from('user_vocabulary')
         .upsert(vocabRows, { onConflict: 'user_id,content_id' });
-      if (!error) {
+      if (error) {
+        await logAppError('sync', `user_vocabulary upsert failed: ${error.message}`, {
+          details: { code: error.code, count: vocabRows.length },
+        });
+      } else {
         succeededKeys.push(...pending.filter((i) => i.table === 'user_vocabulary').map((i) => i.dedupeKey));
       }
     }
@@ -81,7 +85,11 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
       const { error } = await supabase
         .from('review_history')
         .upsert(reviewRows, { onConflict: 'event_id', ignoreDuplicates: true });
-      if (!error) {
+      if (error) {
+        await logAppError('sync', `review_history upsert failed: ${error.message}`, {
+          details: { code: error.code, count: reviewRows.length },
+        });
+      } else {
         succeededKeys.push(...pending.filter((i) => i.table === 'review_history').map((i) => i.dedupeKey));
       }
     }
@@ -90,7 +98,11 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
       const { error } = await supabase
         .from('daily_progress')
         .upsert(dailyRows, { onConflict: 'user_id,study_date' });
-      if (!error) {
+      if (error) {
+        await logAppError('sync', `daily_progress upsert failed: ${error.message}`, {
+          details: { code: error.code, count: dailyRows.length },
+        });
+      } else {
         succeededKeys.push(...pending.filter((i) => i.table === 'daily_progress').map((i) => i.dedupeKey));
       }
     }
@@ -98,15 +110,13 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
     if (succeededKeys.length > 0) {
       await db.syncOutbox.bulkDelete(succeededKeys);
     }
+  } catch (err) {
+    await logAppError('sync', 'Unexpected flushSyncOutbox exception', { details: err });
   } finally {
     isFlushing = false;
   }
 }
 
-/**
- * دریافت امتیازها، وضعیت لغات و پروفایل از Supabase و ادغام در حافظه محلی دستگاه
- * باعث می‌شود دو دستگاه مختلف با یک حساب کاربری، امتیازها و پیشرفت یکسان ببینند.
- */
 export async function pullFromSupabase(userId: string | undefined): Promise<void> {
   if (!isRealSupabaseUser(userId) || !supabase || !navigator.onLine || isPulling) return;
 
@@ -123,6 +133,16 @@ export async function pullFromSupabase(userId: string | undefined): Promise<void
         .select('content_id, state, stability, difficulty, repetitions, lapses, is_bookmarked, due_at, last_reviewed_at, updated_at')
         .eq('user_id', userId),
     ]);
+
+    if (profileRes.error) {
+      await logAppError('sync', `Pull profiles failed: ${profileRes.error.message}`, { details: profileRes.error });
+    }
+    if (dailyRes.error) {
+      await logAppError('sync', `Pull daily_progress failed: ${dailyRes.error.message}`, { details: dailyRes.error });
+    }
+    if (vocabRes.error) {
+      await logAppError('sync', `Pull user_vocabulary failed: ${vocabRes.error.message}`, { details: vocabRes.error });
+    }
 
     if (profileRes.data?.display_name) {
       useAppStore.getState().setCustomDisplayName(profileRes.data.display_name);
@@ -168,14 +188,13 @@ export async function pullFromSupabase(userId: string | undefined): Promise<void
         await db.userVocabulary.bulkPut(mergedVocab);
       }
     }
+  } catch (err) {
+    await logAppError('sync', 'Unexpected pullFromSupabase exception', { details: err });
   } finally {
     isPulling = false;
   }
 }
 
-/**
- * همگام‌سازی کامل دوطرفه: ساخت پروفایل ← ارسال تغییرات محلی ← دریافت آخرین امتیازهای ابری
- */
 export async function syncAccountData(userId: string | undefined, displayName?: string): Promise<void> {
   if (!isRealSupabaseUser(userId) || !navigator.onLine) return;
   await ensureUserProfile(userId, displayName);
@@ -183,9 +202,6 @@ export async function syncAccountData(userId: string | undefined, displayName?: 
   await pullFromSupabase(userId);
 }
 
-/**
- * پاک‌سازی داده‌های کاربر قبلی هنگام خروج از حساب تا بین دو اکانت روی یک دستگاه تداخل نیفتد
- */
 export async function clearLocalUserData(): Promise<void> {
   await Promise.all([
     db.dailyProgress.clear(),

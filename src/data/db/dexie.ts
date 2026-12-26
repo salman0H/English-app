@@ -36,7 +36,7 @@ export interface LocalUserError {
 }
 
 export interface LocalDailyProgress {
-  studyDate: string; // YYYY-MM-DD
+  studyDate: string;
   wordsLearned: number;
   reviewsCompleted: number;
   minutesSpent: number;
@@ -55,9 +55,20 @@ export interface LocalGroqAnalysis {
 }
 
 export interface SyncOutboxItem {
-  dedupeKey: string; // جلوگیری از ارسال تکراری برای یک موجودیت
+  dedupeKey: string;
   table: 'user_vocabulary' | 'review_history' | 'daily_progress';
   payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type AppErrorSource = 'groq' | 'sync' | 'auth' | 'content' | 'runtime';
+
+export interface LocalErrorLog {
+  id?: number;
+  source: AppErrorSource;
+  message: string;
+  status?: number;
+  details?: string;
   createdAt: string;
 }
 
@@ -68,6 +79,7 @@ class LanguageAppDB extends Dexie {
   dailyProgress!: EntityTable<LocalDailyProgress, 'studyDate'>;
   groqAnalyses!: EntityTable<LocalGroqAnalysis, 'id'>;
   syncOutbox!: EntityTable<SyncOutboxItem, 'dedupeKey'>;
+  errorLogs!: EntityTable<LocalErrorLog, 'id'>;
 
   constructor() {
     super('ZabanBarayeFararDB');
@@ -86,6 +98,16 @@ class LanguageAppDB extends Dexie {
       dailyProgress: 'studyDate',
       groqAnalyses: '++id, inputHash, presetId, createdAt',
       syncOutbox: '&dedupeKey, table, createdAt',
+    });
+
+    this.version(3).stores({
+      userVocabulary: 'contentId, state, dueAt, isBookmarked',
+      reviewHistory: '++id, &eventId, contentId, reviewedAt, synced',
+      userErrors: '++id, errorCategory, sourceSkill, mastered, createdAt',
+      dailyProgress: 'studyDate',
+      groqAnalyses: '++id, inputHash, presetId, createdAt',
+      syncOutbox: '&dedupeKey, table, createdAt',
+      errorLogs: '++id, source, createdAt',
     });
   }
 }
