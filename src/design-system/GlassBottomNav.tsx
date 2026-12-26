@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Home, RefreshCw, SlidersHorizontal, FileSearch } from 'lucide-react';
+import { BarChart3, BookOpen, FileSearch, Home, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const NAV_ITEMS = [
@@ -38,10 +38,10 @@ export function GlassBottomNav() {
           to="/analyze"
           title="تحلیلگر متن Groq"
           className={({ isActive }) =>
-            `glass-pill flex h-13 w-13 shrink-0 items-center justify-center rounded-full p-3.5 transition-transform active:scale-95 ${
+            `flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-3 transition-transform active:scale-95 ${
               isActive
-                ? 'bg-forest-600 text-parchment-50 dark:bg-forest-500'
-                : 'text-forest-800 dark:text-amber-200'
+                ? 'bg-forest-600 text-parchment-50 shadow-md dark:bg-forest-500'
+                : 'glass-pill text-forest-800 dark:text-amber-200'
             }`
           }
         >
