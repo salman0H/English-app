@@ -1,8 +1,23 @@
 import { ArrowRight, Loader2, Lock, Mail, Moon, Sun, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { logAppError } from '../../data/logging/errorLogger';
 import { isSupabaseConfigured, supabase } from '../../data/supabase/client';
 import { useAppStore } from '../../store/useAppStore';
+
+function formatAuthError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'ایمیل یا رمز عبور در سرور پیدا نشد. اگر قبلاً در حالت آفلاین وارد شده بودی، یک بار از تب «ثبت‌نام» حساب واقعی بساز.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'ایمیل این حساب هنوز تأیید نشده است. لینک تأیید داخل ایمیلت را بزن یا در پنل Supabase بخش Auth آن را تأیید کن.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'این ایمیل قبلاً ثبت شده است؛ از تب «ورود» وارد شو.';
+  }
+  return rawMessage;
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -21,36 +36,55 @@ export function LoginPage() {
     setMessage('');
     setLoading(true);
 
+    const cleanEmail = email.trim().toLowerCase();
+
     try {
       if (!isSupabaseConfigured || !supabase) {
         setUser({
           id: 'local-user',
-          email,
-          displayName: displayName.trim() || email.split('@')[0] || 'کاربر',
+          email: cleanEmail,
+          displayName: displayName.trim() || cleanEmail.split('@')[0] || 'کاربر',
         });
         navigate('/');
         return;
       }
 
       if (mode === 'signup') {
+        const chosenName = displayName.trim() || cleanEmail.split('@')[0];
         const { data, error: signUpErr } = await supabase.auth.signUp({
-          email,
+          email: cleanEmail,
           password,
-          options: { data: { display_name: displayName || email.split('@')[0] } },
+          options: { data: { display_name: chosenName } },
         });
         if (signUpErr) throw signUpErr;
-        if (data.user) {
-          setMessage('حساب ساخته شد. ایمیلت را تأیید کرده و وارد شو.');
-        }
-      } else {
-        const { data, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInErr) throw signInErr;
-        if (data.user) {
-          const resolvedName = (data.user.user_metadata?.display_name as string) || email.split('@')[0];
+
+        if (data.user && data.session) {
           const { syncAccountData } = await import('../../data/sync/syncEngine');
           setUser({
             id: data.user.id,
-            email: data.user.email ?? email,
+            email: data.user.email ?? cleanEmail,
+            displayName: chosenName,
+          });
+          await syncAccountData(data.user.id, chosenName);
+          navigate('/');
+        } else if (data.user) {
+          setMessage('حساب ساخته شد. لینک تأیید ارسال‌شده به ایمیلت را بزن و سپس وارد شو.');
+        }
+      } else {
+        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (signInErr) throw signInErr;
+        if (data.user) {
+          const resolvedName =
+            (data.user.user_metadata?.display_name as string) ||
+            customDisplayName ||
+            cleanEmail.split('@')[0];
+          const { syncAccountData } = await import('../../data/sync/syncEngine');
+          setUser({
+            id: data.user.id,
+            email: data.user.email ?? cleanEmail,
             displayName: resolvedName,
           });
           await syncAccountData(data.user.id, resolvedName);
@@ -58,7 +92,11 @@ export function LoginPage() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در احراز هویت');
+      const raw = err instanceof Error ? err.message : 'خطا در احراز هویت';
+      await logAppError('auth', `${mode} failed: ${raw}`, {
+        details: { mode, email: cleanEmail },
+      });
+      setError(formatAuthError(raw));
     } finally {
       setLoading(false);
     }
@@ -72,7 +110,6 @@ export function LoginPage() {
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
       }}
     >
-      {/* نوار بالای بسیار سبک */}
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <Link
           to="/"
@@ -92,7 +129,6 @@ export function LoginPage() {
         </button>
       </div>
 
-      {/* کارت فشرده ورود/ثبت‌نام بدون اسکرول */}
       <div className="app-card mx-auto w-full max-w-md rounded-3xl p-5 sm:p-6">
         <div className="mb-4 flex items-center gap-3">
           <img
@@ -105,7 +141,7 @@ export function LoginPage() {
               زبان برای فرار از ایران
             </h1>
             <p className="text-[11px] text-forest-800/75 dark:text-parchment-200/75">
-              ذخیره امتیازها، پیشرفت و دسترسی به تحلیلگر Groq
+              ذخیره ابری امتیازها، پیشرفت و تمرین هوشمند Groq
             </p>
           </div>
         </div>
@@ -190,9 +226,9 @@ export function LoginPage() {
             </div>
           </div>
 
-          {error && <p className="rounded-xl bg-rose-600/12 px-3 py-2 text-xs text-rose-900 dark:text-rose-200">{error}</p>}
+          {error && <p className="rounded-xl bg-rose-600/12 px-3 py-2 text-xs leading-relaxed text-rose-900 dark:text-rose-200">{error}</p>}
           {message && (
-            <p className="rounded-xl bg-forest-600/12 px-3 py-2 text-xs text-forest-900 dark:text-forest-200">{message}</p>
+            <p className="rounded-xl bg-forest-600/12 px-3 py-2 text-xs leading-relaxed text-forest-900 dark:text-forest-200">{message}</p>
           )}
 
           <button
@@ -206,7 +242,6 @@ export function LoginPage() {
         </form>
       </div>
 
-      {/* فضای متعادل‌کننده پایین */}
       <div className="h-4" />
     </div>
   );
