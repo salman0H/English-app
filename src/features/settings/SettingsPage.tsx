@@ -37,6 +37,8 @@ export function SettingsPage() {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    const { clearLocalUserData } = await import('../../data/sync/syncEngine');
+    await clearLocalUserData();
     setUser(null);
   }
 

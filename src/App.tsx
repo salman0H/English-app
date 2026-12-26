@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
-import { flushSyncOutbox } from './data/sync/syncEngine';
+import { supabase } from './data/supabase/client';
+import { flushSyncOutbox, pullFromSupabase, syncAccountData } from './data/sync/syncEngine';
 import { GroqAnalyzerPage } from './features/analyzer/GroqAnalyzerPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -13,11 +14,10 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { VocabularyPage } from './features/vocabulary/VocabularyPage';
 import { useAppStore } from './store/useAppStore';
 
-// جلوگیری از درخواست‌های تکراری هنگام تغییر تب یا اتصال مجدد
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 60 * 60, // ۱ ساعت کش محتوای استاتیک
+      staleTime: 1000 * 60 * 60,
       gcTime: 1000 * 60 * 60 * 24,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
@@ -28,7 +28,9 @@ const queryClient = new QueryClient({
 
 export function App() {
   const theme = useAppStore((s) => s.theme);
-  const userId = useAppStore((s) => s.user?.id);
+  const user = useAppStore((s) => s.user);
+  const setUser = useAppStore((s) => s.setUser);
+  const userId = user?.id;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -39,17 +41,62 @@ export function App() {
     }
   }, [theme]);
 
-  // ارسال دسته‌ای تغییرات ذخیره‌شده هنگام رفتن اپ به پس‌زمینه یا وصل شدن اینترنت
+  // همگام‌سازی وضعیت سشن Supabase در همه دستگاه‌ها
   useEffect(() => {
-    if (!userId) return;
+    if (!supabase) return;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      const authUser = data.session?.user;
+      if (authUser) {
+        const displayName =
+          (authUser.user_metadata?.display_name as string) ||
+          useAppStore.getState().customDisplayName ||
+          authUser.email?.split('@')[0] ||
+          'کاربر';
+        setUser({
+          id: authUser.id,
+          email: authUser.email ?? '',
+          displayName,
+        });
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const authUser = session?.user;
+      if (authUser) {
+        const displayName =
+          (authUser.user_metadata?.display_name as string) ||
+          useAppStore.getState().customDisplayName ||
+          authUser.email?.split('@')[0] ||
+          'کاربر';
+        setUser({
+          id: authUser.id,
+          email: authUser.email ?? '',
+          displayName,
+        });
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, [setUser]);
+
+  // همگام‌سازی دوطرفه امتیازها و پیشرفت هنگام ورود، بازگشت به تب و اتصال اینترنت
+  useEffect(() => {
+    if (!userId || userId === 'local-user') return;
+
+    void syncAccountData(userId, user?.displayName);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
         void flushSyncOutbox(userId);
+      } else if (document.visibilityState === 'visible') {
+        void pullFromSupabase(userId);
       }
     };
     const handleOnline = () => {
-      void flushSyncOutbox(userId);
+      void syncAccountData(userId, user?.displayName);
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
@@ -58,7 +105,7 @@ export function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleOnline);
     };
-  }, [userId]);
+  }, [userId, user?.displayName]);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -129,3 +129,22 @@ create policy "Users manage own errors" on public.user_errors
 
 create policy "Users manage own daily progress" on public.daily_progress
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ساخت خودکار رکورد پروفایل هنگام ثبت‌نام کاربر جدید
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)))
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();

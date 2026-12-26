@@ -46,11 +46,14 @@ export function LoginPage() {
         const { data, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
         if (signInErr) throw signInErr;
         if (data.user) {
+          const resolvedName = (data.user.user_metadata?.display_name as string) || email.split('@')[0];
+          const { syncAccountData } = await import('../../data/sync/syncEngine');
           setUser({
             id: data.user.id,
             email: data.user.email ?? email,
-            displayName: (data.user.user_metadata?.display_name as string) || email.split('@')[0],
+            displayName: resolvedName,
           });
+          await syncAccountData(data.user.id, resolvedName);
           navigate('/');
         }
       }

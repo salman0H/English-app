@@ -1,18 +1,39 @@
-import { db } from '../db/dexie';
+import { db, type LocalDailyProgress, type LocalUserVocabulary } from '../db/dexie';
 import { supabase } from '../supabase/client';
+import { useAppStore } from '../../store/useAppStore';
 
 const BATCH_LIMIT = 50;
-const DEBOUNCE_MS = 15_000;
+const DEBOUNCE_MS = 3_000;
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let isFlushing = false;
+let isPulling = false;
+
+function isRealSupabaseUser(userId: string | undefined): userId is string {
+  return Boolean(userId && userId !== 'local-user' && supabase);
+}
 
 /**
- * زمان‌بندی هوشمند همگام‌سازی دسته‌ای (Batch + Debounce)
- * به‌جای ارسال درخواست در هر کلیک، تغییرات در IndexedDB جمع و یک‌جا ارسال می‌شوند.
+ * اطمینان از وجود رکورد پروفایل در جدول profiles پیش از ذخیره امتیازها
+ * (جلوگیری از خطای Foreign Key در جدول‌های daily_progress و user_vocabulary)
+ */
+export async function ensureUserProfile(userId: string, displayName?: string): Promise<void> {
+  if (!isRealSupabaseUser(userId) || !supabase) return;
+  await supabase.from('profiles').upsert(
+    {
+      id: userId,
+      ...(displayName ? { display_name: displayName } : {}),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'id' },
+  );
+}
+
+/**
+ * زمان‌بندی همگام‌سازی دسته‌ای (Batch + Debounce)
  */
 export function scheduleSyncFlush(userId: string | undefined) {
-  if (!userId || !supabase || !navigator.onLine) return;
+  if (!isRealSupabaseUser(userId) || !navigator.onLine) return;
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     void flushSyncOutbox(userId);
@@ -20,7 +41,7 @@ export function scheduleSyncFlush(userId: string | undefined) {
 }
 
 export async function flushSyncOutbox(userId: string | undefined): Promise<void> {
-  if (!userId || !supabase || !navigator.onLine || isFlushing) return;
+  if (!isRealSupabaseUser(userId) || !supabase || !navigator.onLine || isFlushing) return;
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
@@ -30,6 +51,8 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
   try {
     const pending = await db.syncOutbox.limit(BATCH_LIMIT).toArray();
     if (pending.length === 0) return;
+
+    await ensureUserProfile(userId, useAppStore.getState().user?.displayName);
 
     const vocabRows = pending
       .filter((i) => i.table === 'user_vocabulary')
@@ -78,4 +101,96 @@ export async function flushSyncOutbox(userId: string | undefined): Promise<void>
   } finally {
     isFlushing = false;
   }
+}
+
+/**
+ * دریافت امتیازها، وضعیت لغات و پروفایل از Supabase و ادغام در حافظه محلی دستگاه
+ * باعث می‌شود دو دستگاه مختلف با یک حساب کاربری، امتیازها و پیشرفت یکسان ببینند.
+ */
+export async function pullFromSupabase(userId: string | undefined): Promise<void> {
+  if (!isRealSupabaseUser(userId) || !supabase || !navigator.onLine || isPulling) return;
+
+  isPulling = true;
+  try {
+    const [profileRes, dailyRes, vocabRes] = await Promise.all([
+      supabase.from('profiles').select('display_name, daily_goal_minutes').eq('id', userId).maybeSingle(),
+      supabase
+        .from('daily_progress')
+        .select('study_date, words_learned, reviews_completed, minutes_spent, score_earned')
+        .eq('user_id', userId),
+      supabase
+        .from('user_vocabulary')
+        .select('content_id, state, stability, difficulty, repetitions, lapses, is_bookmarked, due_at, last_reviewed_at, updated_at')
+        .eq('user_id', userId),
+    ]);
+
+    if (profileRes.data?.display_name) {
+      useAppStore.getState().setCustomDisplayName(profileRes.data.display_name);
+    }
+
+    if (dailyRes.data && dailyRes.data.length > 0) {
+      const mergedDaily: LocalDailyProgress[] = [];
+      for (const remote of dailyRes.data) {
+        const local = await db.dailyProgress.get(remote.study_date);
+        mergedDaily.push({
+          studyDate: remote.study_date,
+          wordsLearned: Math.max(local?.wordsLearned ?? 0, remote.words_learned ?? 0),
+          reviewsCompleted: Math.max(local?.reviewsCompleted ?? 0, remote.reviews_completed ?? 0),
+          minutesSpent: Math.max(local?.minutesSpent ?? 0, remote.minutes_spent ?? 0),
+          scoreEarned: Math.max(local?.scoreEarned ?? 0, remote.score_earned ?? 0),
+        });
+      }
+      await db.dailyProgress.bulkPut(mergedDaily);
+    }
+
+    if (vocabRes.data && vocabRes.data.length > 0) {
+      const mergedVocab: LocalUserVocabulary[] = [];
+      for (const remote of vocabRes.data) {
+        const local = await db.userVocabulary.get(remote.content_id);
+        const remoteUpdated = new Date(remote.updated_at).getTime();
+        const localUpdated = local ? new Date(local.updatedAt).getTime() : 0;
+        if (!local || remoteUpdated >= localUpdated) {
+          mergedVocab.push({
+            contentId: remote.content_id,
+            state: remote.state as LocalUserVocabulary['state'],
+            stability: remote.stability ?? 0,
+            difficulty: remote.difficulty ?? 5,
+            repetitions: remote.repetitions ?? 0,
+            lapses: remote.lapses ?? 0,
+            isBookmarked: Boolean(remote.is_bookmarked),
+            dueAt: remote.due_at,
+            lastReviewedAt: remote.last_reviewed_at ?? undefined,
+            updatedAt: remote.updated_at,
+          });
+        }
+      }
+      if (mergedVocab.length > 0) {
+        await db.userVocabulary.bulkPut(mergedVocab);
+      }
+    }
+  } finally {
+    isPulling = false;
+  }
+}
+
+/**
+ * همگام‌سازی کامل دوطرفه: ساخت پروفایل ← ارسال تغییرات محلی ← دریافت آخرین امتیازهای ابری
+ */
+export async function syncAccountData(userId: string | undefined, displayName?: string): Promise<void> {
+  if (!isRealSupabaseUser(userId) || !navigator.onLine) return;
+  await ensureUserProfile(userId, displayName);
+  await flushSyncOutbox(userId);
+  await pullFromSupabase(userId);
+}
+
+/**
+ * پاک‌سازی داده‌های کاربر قبلی هنگام خروج از حساب تا بین دو اکانت روی یک دستگاه تداخل نیفتد
+ */
+export async function clearLocalUserData(): Promise<void> {
+  await Promise.all([
+    db.dailyProgress.clear(),
+    db.userVocabulary.clear(),
+    db.reviewHistory.clear(),
+    db.syncOutbox.clear(),
+  ]);
 }
