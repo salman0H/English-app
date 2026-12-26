@@ -2,8 +2,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
+  esbuild: {
+    drop: mode === 'production' ? ['console', 'debugger'] : [],
+  },
   plugins: [
     react(),
     VitePWA({
@@ -12,9 +15,9 @@ export default defineConfig({
       manifest: {
         name: 'زبان برای فرار از ایران',
         short_name: 'زبان فرار',
-        description: 'پلتفرم شخصی یادگیری زبان انگلیسی (B1 تا B2) با مرور هوشمند، تحلیل متن و پشتیبانی آفلاین',
+        description: 'پلتفرم یادگیری زبان انگلیسی با مرور هوشمند، تحلیل متن و پشتیبانی آفلاین',
         theme_color: '#1F7A53',
-        background_color: '#F7F5EE',
+        background_color: '#EEF4EF',
         display: 'standalone',
         orientation: 'portrait',
         dir: 'rtl',
@@ -47,4 +50,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));
