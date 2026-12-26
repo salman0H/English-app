@@ -1,5 +1,5 @@
 import { db } from '../db/dexie';
-import { supabase } from '../supabase/client';
+import { supabase, supabaseAnonKey } from '../supabase/client';
 
 export type LessonAITaskType =
   | 'grammar_examples'
@@ -46,7 +46,6 @@ export async function runLessonAI(params: {
 
   const inputHash = await computeCacheHash(params.taskType, sanitizedContext);
 
-  // بررسی کش محلی IndexedDB برای جلوگیری از مصرف تکراری Groq
   const cached = await db.groqAnalyses.where('inputHash').equals(inputHash).first();
   if (cached) {
     return {
@@ -66,11 +65,16 @@ export async function runLessonAI(params: {
   if (supabase) {
     const fnName =
       (import.meta.env.VITE_GROQ_FUNCTION_NAME as string | undefined)?.trim() || 'smooth-function';
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const bearerToken = sessionData.session?.access_token || supabaseAnonKey || '';
+
     const { data, error } = await supabase.functions.invoke(fnName, {
       body: {
         taskType: params.taskType,
         context: sanitizedContext,
       },
+      headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : undefined,
     });
 
     if (error) {
