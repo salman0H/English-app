@@ -45,11 +45,19 @@ export interface LocalDailyProgress {
 
 export interface LocalGroqAnalysis {
   id?: number;
+  inputHash?: string;
   presetId: string;
   presetTitle: string;
   inputText: string;
   outputMarkdown: string;
   model: string;
+  createdAt: string;
+}
+
+export interface SyncOutboxItem {
+  dedupeKey: string; // جلوگیری از ارسال تکراری برای یک موجودیت
+  table: 'user_vocabulary' | 'review_history' | 'daily_progress';
+  payload: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -59,6 +67,7 @@ class LanguageAppDB extends Dexie {
   userErrors!: EntityTable<LocalUserError, 'id'>;
   dailyProgress!: EntityTable<LocalDailyProgress, 'studyDate'>;
   groqAnalyses!: EntityTable<LocalGroqAnalysis, 'id'>;
+  syncOutbox!: EntityTable<SyncOutboxItem, 'dedupeKey'>;
 
   constructor() {
     super('ZabanBarayeFararDB');
@@ -69,6 +78,15 @@ class LanguageAppDB extends Dexie {
       dailyProgress: 'studyDate',
       groqAnalyses: '++id, presetId, createdAt',
     });
+
+    this.version(2).stores({
+      userVocabulary: 'contentId, state, dueAt, isBookmarked',
+      reviewHistory: '++id, &eventId, contentId, reviewedAt, synced',
+      userErrors: '++id, errorCategory, sourceSkill, mastered, createdAt',
+      dailyProgress: 'studyDate',
+      groqAnalyses: '++id, inputHash, presetId, createdAt',
+      syncOutbox: '&dedupeKey, table, createdAt',
+    });
   }
 }
 
@@ -78,23 +96,44 @@ export function getTodayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export async function enqueueSync(
+  table: SyncOutboxItem['table'],
+  dedupeKey: string,
+  payload: Record<string, unknown>,
+) {
+  await db.syncOutbox.put({
+    dedupeKey: `${table}:${dedupeKey}`,
+    table,
+    payload,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export async function addDailyScore(points: number, options?: { reviews?: number; words?: number; minutes?: number }) {
   const today = getTodayKey();
   const existing = await db.dailyProgress.get(today);
-  if (existing) {
-    await db.dailyProgress.update(today, {
-      scoreEarned: existing.scoreEarned + points,
-      reviewsCompleted: existing.reviewsCompleted + (options?.reviews ?? 0),
-      wordsLearned: existing.wordsLearned + (options?.words ?? 0),
-      minutesSpent: existing.minutesSpent + (options?.minutes ?? 0),
-    });
-  } else {
-    await db.dailyProgress.put({
-      studyDate: today,
-      scoreEarned: points,
-      reviewsCompleted: options?.reviews ?? 0,
-      wordsLearned: options?.words ?? 0,
-      minutesSpent: options?.minutes ?? 0,
-    });
-  }
+  const nextRecord: LocalDailyProgress = existing
+    ? {
+        ...existing,
+        scoreEarned: existing.scoreEarned + points,
+        reviewsCompleted: existing.reviewsCompleted + (options?.reviews ?? 0),
+        wordsLearned: existing.wordsLearned + (options?.words ?? 0),
+        minutesSpent: existing.minutesSpent + (options?.minutes ?? 0),
+      }
+    : {
+        studyDate: today,
+        scoreEarned: points,
+        reviewsCompleted: options?.reviews ?? 0,
+        wordsLearned: options?.words ?? 0,
+        minutesSpent: options?.minutes ?? 0,
+      };
+
+  await db.dailyProgress.put(nextRecord);
+  await enqueueSync('daily_progress', today, {
+    study_date: nextRecord.studyDate,
+    words_learned: nextRecord.wordsLearned,
+    reviews_completed: nextRecord.reviewsCompleted,
+    minutes_spent: nextRecord.minutesSpent,
+    score_earned: nextRecord.scoreEarned,
+  });
 }

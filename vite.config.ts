@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png', 'icons/pwa-192x192.png', 'icons/pwa-512x512.png'],
       manifest: {
         name: 'زبان برای فرار از ایران',
-        short_name: 'زبان فرار',
+        short_name: 'زبان برای فرار از ایران',
         description: 'پلتفرم یادگیری زبان انگلیسی با مرور هوشمند، تحلیل متن و پشتیبانی آفلاین',
         theme_color: '#1F7A53',
         background_color: '#EEF4EF',

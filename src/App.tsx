@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
+import { flushSyncOutbox } from './data/sync/syncEngine';
 import { GroqAnalyzerPage } from './features/analyzer/GroqAnalyzerPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -12,10 +13,14 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { VocabularyPage } from './features/vocabulary/VocabularyPage';
 import { useAppStore } from './store/useAppStore';
 
+// جلوگیری از درخواست‌های تکراری هنگام تغییر تب یا اتصال مجدد
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 60 * 10,
+      staleTime: 1000 * 60 * 60, // ۱ ساعت کش محتوای استاتیک
+      gcTime: 1000 * 60 * 60 * 24,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       retry: 1,
     },
   },
@@ -23,6 +28,7 @@ const queryClient = new QueryClient({
 
 export function App() {
   const theme = useAppStore((s) => s.theme);
+  const userId = useAppStore((s) => s.user?.id);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -33,11 +39,31 @@ export function App() {
     }
   }, [theme]);
 
+  // ارسال دسته‌ای تغییرات ذخیره‌شده هنگام رفتن اپ به پس‌زمینه یا وصل شدن اینترنت
+  useEffect(() => {
+    if (!userId) return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushSyncOutbox(userId);
+      }
+    };
+    const handleOnline = () => {
+      void flushSyncOutbox(userId);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [userId]);
+
   return (
     <QueryClientProvider client={queryClient}>
       <HashRouter>
         <Routes>
-          {/* صفحه ورود/ثبت‌نام تمام‌صفحه بدون اسکرول */}
           <Route path="/login" element={<LoginPage />} />
 
           <Route element={<AppShell />}>

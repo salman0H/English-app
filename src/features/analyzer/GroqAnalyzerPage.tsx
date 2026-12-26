@@ -66,15 +66,18 @@ export function GroqAnalyzerPage() {
       });
 
       setOutput(result.output);
-      await db.groqAnalyses.add({
-        presetId: activePreset.id,
-        presetTitle: activePreset.title,
-        inputText: inputText.trim(),
-        outputMarkdown: result.output,
-        model: result.model,
-        createdAt: new Date().toISOString(),
-      });
-      await addDailyScore(15);
+      if (!result.fromCache) {
+        await db.groqAnalyses.add({
+          inputHash: result.inputHash,
+          presetId: activePreset.id,
+          presetTitle: activePreset.title,
+          inputText: inputText.trim(),
+          outputMarkdown: result.output,
+          model: result.model,
+          createdAt: new Date().toISOString(),
+        });
+        await addDailyScore(15);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطای ناشناخته در اجرای تحلیل');
     } finally {

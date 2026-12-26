@@ -1,3 +1,4 @@
+import { db } from '../db/dexie';
 import { supabase } from '../supabase/client';
 
 export interface GroqPromptPreset {
@@ -9,6 +10,7 @@ export interface GroqPromptPreset {
 }
 
 export const GROQ_DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+const MAX_INPUT_CHARS = 4000;
 
 export const GROQ_PRESETS: GroqPromptPreset[] = [
   {
@@ -66,6 +68,14 @@ Then briefly explain in Persian why the word choices and phrasing sound more nat
   },
 ];
 
+async function computeInputHash(presetId: string, normalizedText: string): Promise<string> {
+  const data = new TextEncoder().encode(`${presetId}::${normalizedText}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 interface AnalyzeParams {
   text: string;
   preset: GroqPromptPreset;
@@ -76,13 +86,27 @@ export async function runGroqAnalysis({
   text,
   preset,
   model = GROQ_DEFAULT_MODEL,
-}: AnalyzeParams): Promise<{ output: string; model: string }> {
+}: AnalyzeParams): Promise<{ output: string; model: string; fromCache: boolean; inputHash: string }> {
+  const trimmed = text.trim().slice(0, MAX_INPUT_CHARS);
+  const inputHash = await computeInputHash(preset.id, trimmed.toLowerCase());
+
+  // بررسی کش محلی IndexedDB برای جلوگیری از مصرف تکراری Groq و Edge Function
+  const cached = await db.groqAnalyses.where('inputHash').equals(inputHash).first();
+  if (cached) {
+    return {
+      output: cached.outputMarkdown,
+      model: cached.model,
+      fromCache: true,
+      inputHash,
+    };
+  }
+
   const proxyUrl = import.meta.env.VITE_GROQ_PROXY_URL as string | undefined;
 
   if (supabase) {
     const { data, error } = await supabase.functions.invoke('groq-analyze', {
       body: {
-        text,
+        text: trimmed,
         presetId: preset.id,
         systemPrompt: preset.systemPrompt,
         model,
@@ -101,6 +125,8 @@ export async function runGroqAnalysis({
     return {
       output,
       model: (data as { model?: string })?.model ?? model,
+      fromCache: false,
+      inputHash,
     };
   }
 
@@ -109,7 +135,7 @@ export async function runGroqAnalysis({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        text,
+        text: trimmed,
         presetId: preset.id,
         systemPrompt: preset.systemPrompt,
         model,
@@ -120,7 +146,7 @@ export async function runGroqAnalysis({
     }
     const data = (await res.json()) as { output?: string; model?: string };
     if (!data.output) throw new Error('پاسخی دریافت نشد.');
-    return { output: data.output, model: data.model ?? model };
+    return { output: data.output, model: data.model ?? model, fromCache: false, inputHash };
   }
 
   throw new Error('سرویس سرور Groq (Supabase Edge Function) هنوز روی محیط شما متصل نشده است.');

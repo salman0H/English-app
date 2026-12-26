@@ -29,6 +29,14 @@ jobs:
       - name: Validate generated JSON content
         run: python scripts/content-pipeline/validate_content.py
 
+      - name: Keep Supabase Free project active (optional)
+        if: ${{ secrets.VITE_SUPABASE_URL != '' && secrets.VITE_SUPABASE_ANON_KEY != '' }}
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          curl -fsS -o /dev/null -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/rest/v1/" || true
+
       - name: Commit updated content if changed
         run: |
           git config user.name "github-actions[bot]"

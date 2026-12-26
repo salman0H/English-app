@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, RotateCcw, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 import { fetchUnitContent } from '../../data/content/loader';
-import { addDailyScore, db } from '../../data/db/dexie';
+import { addDailyScore, db, enqueueSync } from '../../data/db/dexie';
+import { flushSyncOutbox, scheduleSyncFlush } from '../../data/sync/syncEngine';
 import { scheduleNextReview, type ReviewRating } from '../../engine/fsrs/scheduler';
+import { useAppStore } from '../../store/useAppStore';
 
 const RATING_BUTTONS: Array<{ rating: ReviewRating; label: string; points: number; style: string }> = [
   { rating: 1, label: 'دوباره', points: 2, style: 'bg-rose-700/12 text-rose-900 dark:bg-rose-400/15 dark:text-rose-200' },
@@ -13,6 +15,7 @@ const RATING_BUTTONS: Array<{ rating: ReviewRating; label: string; points: numbe
 ];
 
 export function ReviewPage() {
+  const userId = useAppStore((s) => s.user?.id);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [sessionScore, setSessionScore] = useState(0);
@@ -30,20 +33,48 @@ export function ReviewPage() {
     if (!currentCard) return;
     const existing = await db.userVocabulary.get(currentCard.id);
     const updated = scheduleNextReview(existing, currentCard.id, rating);
+    const eventId = crypto.randomUUID();
+    const reviewedAt = new Date().toISOString();
 
     await db.userVocabulary.put(updated);
     await db.reviewHistory.add({
-      eventId: crypto.randomUUID(),
+      eventId,
       contentId: currentCard.id,
       rating,
-      reviewedAt: new Date().toISOString(),
+      reviewedAt,
       synced: false,
+    });
+
+    await enqueueSync('user_vocabulary', currentCard.id, {
+      content_id: updated.contentId,
+      state: updated.state,
+      stability: updated.stability,
+      difficulty: updated.difficulty,
+      repetitions: updated.repetitions,
+      lapses: updated.lapses,
+      is_bookmarked: updated.isBookmarked,
+      due_at: updated.dueAt,
+      last_reviewed_at: updated.lastReviewedAt,
+      updated_at: updated.updatedAt,
+    });
+    await enqueueSync('review_history', eventId, {
+      event_id: eventId,
+      content_id: currentCard.id,
+      rating,
+      reviewed_at: reviewedAt,
     });
     await addDailyScore(points, { reviews: 1, words: existing ? 0 : 1 });
 
+    const nextIndex = index + 1;
+    if (nextIndex >= cards.length) {
+      void flushSyncOutbox(userId);
+    } else {
+      scheduleSyncFlush(userId);
+    }
+
     setSessionScore((s) => s + points);
     setRevealed(false);
-    setIndex((i) => i + 1);
+    setIndex(nextIndex);
   }
 
   function speak(word: string) {
@@ -72,7 +103,7 @@ export function ReviewPage() {
             setSessionScore(0);
             setRevealed(false);
           }}
-          className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-forest-600 px-5 py-2.5 text-sm font-bold text-parchment-50 hover:bg-forest-700"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-forest-600 px-5 py-2.5 text-sm font-bold text-parchment-50 hover:bg-forest-700"
         >
           <RotateCcw className="h-4 w-4" />
           <span>مرور مجدد کارت‌ها</span>
@@ -141,7 +172,7 @@ export function ReviewPage() {
           <button
             type="button"
             onClick={() => setRevealed(true)}
-            className="w-full rounded-2xl bg-forest-600 py-3.5 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 dark:bg-forest-500"
+            className="w-full rounded-full bg-forest-600 py-3.5 text-sm font-bold text-parchment-50 transition hover:bg-forest-700 dark:bg-forest-500"
           >
             نمایش معنی و مثال
           </button>
