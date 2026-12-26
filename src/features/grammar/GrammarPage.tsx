@@ -42,7 +42,12 @@ export function GrammarPage() {
               >
                 <p dir="ltr" className="ltr-text text-xs font-bold text-forest-700 dark:text-forest-300">{rule.pattern}</p>
                 <p dir="ltr" className="ltr-text mt-1 text-sm text-forest-950 dark:text-parchment-50">{rule.direct}</p>
-                <p dir="auto" className="bidi-auto mt-1 text-xs font-medium text-forest-800/85 dark:text-parchment-200/80">
+                <p
+                  dir={/[\u0600-\u06FF]/.test(rule.reported) ? 'rtl' : 'ltr'}
+                  className={`mt-1 text-xs font-medium text-forest-800/85 dark:text-parchment-200/80 ${
+                    /[\u0600-\u06FF]/.test(rule.reported) ? 'text-right' : 'ltr-text'
+                  }`}
+                >
                   {rule.reported}
                 </p>
               </div>

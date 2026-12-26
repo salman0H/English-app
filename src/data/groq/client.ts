@@ -101,7 +101,8 @@ export async function runGroqAnalysis({
     };
   }
 
-  const proxyUrl = import.meta.env.VITE_GROQ_PROXY_URL as string | undefined;
+  const rawProxyUrl = (import.meta.env.VITE_GROQ_PROXY_URL as string | undefined)?.trim();
+  const proxyUrl = rawProxyUrl && /^https?:\/\//i.test(rawProxyUrl) ? rawProxyUrl : undefined;
 
   if (supabase) {
     const { data, error } = await supabase.functions.invoke('groq-analyze', {
