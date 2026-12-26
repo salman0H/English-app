@@ -198,9 +198,7 @@ export function LoginPage() {
       </div>
 
       {/* فضای متعادل‌کننده پایین */}
-      <div className="text-center text-[11px] text-forest-800/60 dark:text-parchment-200/50">
-        {!isSupabaseConfigured && 'حالت پروفایل محلی فعال است (تا اتصال Supabase)'}
-      </div>
+      <div className="h-4" />
     </div>
   );
 }
