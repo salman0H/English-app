@@ -8,6 +8,8 @@ import { supabase } from '../../data/supabase/client';
 import { useAppStore } from '../../store/useAppStore';
 import { notifyApp } from '../../store/useNotificationStore';
 
+const ERROR_LOG_ADMIN_EMAIL = 'salmanhashemi247@gmail.com';
+
 export function SettingsPage() {
   const {
     theme,
@@ -24,7 +26,11 @@ export function SettingsPage() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedLogs, setCopiedLogs] = useState(false);
 
-  const errorLogs = useLiveQuery(() => db.errorLogs.orderBy('id').reverse().limit(20).toArray(), []);
+  const canViewErrorLogs = user?.email?.trim().toLowerCase() === ERROR_LOG_ADMIN_EMAIL;
+  const errorLogs = useLiveQuery(
+    async () => (canViewErrorLogs ? db.errorLogs.orderBy('id').reverse().limit(20).toArray() : []),
+    [canViewErrorLogs],
+  );
 
   async function handleSaveName(e: React.FormEvent) {
     e.preventDefault();
@@ -166,68 +172,70 @@ export function SettingsPage() {
         )}
       </section>
 
-      <details className="app-card rounded-3xl p-5">
-        <summary className="flex cursor-pointer items-center justify-between text-sm font-extrabold">
-          <span className="flex items-center gap-2">
-            <Bug className="h-4 w-4 text-forest-700 dark:text-forest-300" />
-            <span>لاگ خطاهای سیستم ({errorLogs?.length ?? 0})</span>
-          </span>
-        </summary>
+      {canViewErrorLogs && (
+        <details className="app-card rounded-3xl p-5">
+          <summary className="flex cursor-pointer items-center justify-between text-sm font-extrabold">
+            <span className="flex items-center gap-2">
+              <Bug className="h-4 w-4 text-forest-700 dark:text-forest-300" />
+              <span>لاگ خطاهای سیستم ({errorLogs?.length ?? 0})</span>
+            </span>
+          </summary>
 
-        <div className="mt-4 space-y-3">
-          {!errorLogs || errorLogs.length === 0 ? (
-            <p className="text-xs text-forest-800/70 dark:text-parchment-200/70">
-              هیچ خطایی ثبت نشده است.
-            </p>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLogs()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-forest-600/12 px-3 py-1.5 text-xs font-bold text-forest-900 dark:text-forest-200"
-                >
-                  {copiedLogs ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copiedLogs ? 'کپی شد' : 'کپی همه لاگ‌ها'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void clearErrorLogs()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600/12 px-3 py-1.5 text-xs font-bold text-rose-900 dark:text-rose-200"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>پاک‌سازی</span>
-                </button>
-              </div>
-
-              <div dir="ltr" className="max-h-64 space-y-2 overflow-y-auto text-left font-mono text-[11px]">
-                {errorLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-2xl border border-forest-600/15 bg-white/75 p-3 dark:border-white/10 dark:bg-black/25"
+          <div className="mt-4 space-y-3">
+            {!errorLogs || errorLogs.length === 0 ? (
+              <p className="text-xs text-forest-800/70 dark:text-parchment-200/70">
+                هیچ خطایی ثبت نشده است.
+              </p>
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLogs()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-forest-600/12 px-3 py-1.5 text-xs font-bold text-forest-900 dark:text-forest-200"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-forest-700/80 dark:text-forest-300/80">
-                      <span className="font-bold uppercase">
-                        {log.source}
-                        {log.status ? ` · HTTP ${log.status}` : ''}
-                      </span>
-                      <span>{new Date(log.createdAt).toLocaleTimeString()}</span>
-                    </div>
-                    <p className="mt-1 break-words font-semibold text-rose-900 dark:text-rose-200">
-                      {log.message}
-                    </p>
-                    {log.details && (
-                      <p className="mt-1 break-all text-[10px] text-forest-800/75 dark:text-parchment-200/65">
-                        {log.details}
+                    {copiedLogs ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedLogs ? 'کپی شد' : 'کپی همه لاگ‌ها'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void clearErrorLogs()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600/12 px-3 py-1.5 text-xs font-bold text-rose-900 dark:text-rose-200"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>پاک‌سازی</span>
+                  </button>
+                </div>
+
+                <div dir="ltr" className="max-h-64 space-y-2 overflow-y-auto text-left font-mono text-[11px]">
+                  {errorLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-2xl border border-forest-600/15 bg-white/75 p-3 dark:border-white/10 dark:bg-black/25"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-forest-700/80 dark:text-forest-300/80">
+                        <span className="font-bold uppercase">
+                          {log.source}
+                          {log.status ? ` · HTTP ${log.status}` : ''}
+                        </span>
+                        <span>{new Date(log.createdAt).toLocaleTimeString()}</span>
+                      </div>
+                      <p className="mt-1 break-words font-semibold text-rose-900 dark:text-rose-200">
+                        {log.message}
                       </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </details>
+                      {log.details && (
+                        <p className="mt-1 break-all text-[10px] text-forest-800/75 dark:text-parchment-200/65">
+                          {log.details}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </details>
+      )}
     </div>
   );
 }
