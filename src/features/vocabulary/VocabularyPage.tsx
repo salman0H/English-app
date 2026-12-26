@@ -129,12 +129,14 @@ export function VocabularyPage() {
         await addDailyScore(8);
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطا در دریافت لغات مرتبط';
+      notifyApp({ type: 'error', title: 'خطا در گسترش لغت', message: msg });
       setExpandStates((prev) => ({
         ...prev,
         [item.id]: {
           loading: false,
           output: prev[item.id]?.output ?? '',
-          error: err instanceof Error ? err.message : 'خطا در دریافت لغات مرتبط',
+          error: msg,
           variation,
         },
       }));
