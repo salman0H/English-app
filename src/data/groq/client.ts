@@ -64,7 +64,9 @@ export async function runLessonAI(params: {
   let model = GROQ_DEFAULT_MODEL;
 
   if (supabase) {
-    const { data, error } = await supabase.functions.invoke('groq-analyze', {
+    const fnName =
+      (import.meta.env.VITE_GROQ_FUNCTION_NAME as string | undefined)?.trim() || 'smooth-function';
+    const { data, error } = await supabase.functions.invoke(fnName, {
       body: {
         taskType: params.taskType,
         context: sanitizedContext,
