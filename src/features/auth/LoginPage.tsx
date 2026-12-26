@@ -62,7 +62,13 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex h-dvh w-full flex-col justify-between overflow-hidden px-4 py-4">
+    <div
+      className="flex h-dvh w-full flex-col justify-between overflow-hidden px-4"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)',
+      }}
+    >
       {/* نوار بالای بسیار سبک */}
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <Link
