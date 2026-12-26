@@ -18,16 +18,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
-          cache-dependency-path: scripts/content-pipeline/requirements.txt
 
-      - name: Install pipeline dependencies
-        run: pip install -r scripts/content-pipeline/requirements.txt
-
-      - name: Fetch and normalize Google Docs & Sheets
+      - name: Fetch and normalize public Google Docs & Sheets
         run: python scripts/content-pipeline/sync_content.py
         env:
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           VOCAB_SHEET_ID: ${{ secrets.VOCAB_SHEET_ID }}
           GRAMMAR_DOC_ID: ${{ secrets.GRAMMAR_DOC_ID }}
           ENGLISH_CLASS_DOC_ID: ${{ secrets.ENGLISH_CLASS_DOC_ID }}

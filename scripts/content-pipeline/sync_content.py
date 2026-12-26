@@ -1,31 +1,35 @@
 """
 Content Sync Pipeline — زبان برای فرار از ایران
-Fetches educational content from:
-  1. Google Sheet: Loghat class Masoud joon (A:F table -> vocabulary JSON)
-  2. Google Doc:   Grammar in use for myself (33 sections -> grammar handbook JSON)
-  3. Google Doc:   English Class (sessions + vocabulary -> class notes JSON)
+Fetches public (Anyone with the link) Google Docs & Sheets with zero external dependencies:
+  1. Google Sheet: Loghat class Masoud joon (CSV export -> vocabulary JSON)
+  2. Google Doc:   Grammar in use for myself (Markdown/Text export -> grammar handbook JSON)
+  3. Google Doc:   English Class (Markdown/Text export -> class notes JSON)
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import os
 import re
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-
-SCOPES = [
-    "https://www.googleapis.com/auth/documents.readonly",
-    "https://www.googleapis.com/auth/spreadsheets.readonly",
-]
-
 ROOT_DIR = Path(__file__).resolve().parents[2]
 CONTENT_DIR = ROOT_DIR / "public" / "content"
+
+
+def extract_google_id(raw_value: str) -> str:
+    """Accepts either a full Google Docs/Sheets URL or a bare document ID."""
+    value = raw_value.strip()
+    if not value:
+        return ""
+    match = re.search(r"/d/([a-zA-Z0-9_-]+)", value)
+    return match.group(1) if match else value
 
 
 def slugify_id(prefix: str, text: str) -> str:
@@ -35,77 +39,26 @@ def slugify_id(prefix: str, text: str) -> str:
     return f"{prefix}_{cleaned[:48]}"
 
 
-def get_credentials() -> service_account.Credentials:
-    raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
-    if not raw:
-        raise RuntimeError(
-            "GOOGLE_SERVICE_ACCOUNT_JSON secret is missing. "
-            "Add your Google Service Account JSON to GitHub Actions Secrets."
-        )
-    info = json.loads(raw)
-    return service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
+def fetch_url_text(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (ZabanContentSync/1.0)"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read().decode("utf-8-sig")
 
 
-def extract_doc_text(doc_payload: dict[str, Any]) -> str:
-    """Converts a Google Docs API body into clean Markdown-like lines."""
-    lines: list[str] = []
-    body = doc_payload.get("body", {}).get("content", [])
+def sync_vocab_sheet(sheet_id_or_url: str) -> list[dict[str, Any]]:
+    sheet_id = extract_google_id(sheet_id_or_url)
+    url = "".join(["https://docs.google.com/spreadsheets/d/", sheet_id, "/export?format=csv"])
+    csv_text = fetch_url_text(url)
 
-    for element in body:
-        paragraph = element.get("paragraph")
-        if paragraph:
-            style = paragraph.get("paragraphStyle", {}).get("namedStyleType", "")
-            parts: list[str] = []
-            for elem in paragraph.get("elements", []):
-                text_run = elem.get("textRun")
-                if text_run and text_run.get("content"):
-                    parts.append(text_run["content"])
-            text = "".join(parts).strip()
-            if not text:
-                continue
-            if style == "HEADING_1":
-                lines.append(f"# {text}")
-            elif style == "HEADING_2":
-                lines.append(f"## {text}")
-            elif style == "HEADING_3":
-                lines.append(f"### {text}")
-            else:
-                lines.append(text)
+    reader = csv.reader(io.StringIO(csv_text))
+    rows = list(reader)
+    data_rows = rows[1:] if len(rows) > 1 else []
 
-        table = element.get("table")
-        if table:
-            for row in table.get("tableRows", []):
-                cells: list[str] = []
-                for cell in row.get("tableCells", []):
-                    cell_parts: list[str] = []
-                    for c_elem in cell.get("content", []):
-                        c_para = c_elem.get("paragraph")
-                        if not c_para:
-                            continue
-                        for r in c_para.get("elements", []):
-                            tr = r.get("textRun")
-                            if tr and tr.get("content"):
-                                cell_parts.append(tr["content"].strip())
-                    cells.append(" ".join(p for p in cell_parts if p))
-                if any(cells):
-                    lines.append(" | ".join(cells))
-
-    return "\n".join(lines)
-
-
-def sync_vocab_sheet(sheets_service: Any, sheet_id: str) -> list[dict[str, Any]]:
-    result = (
-        sheets_service.spreadsheets()
-        .values()
-        .get(spreadsheetId=sheet_id, range="Sheet1!A2:F1000")
-        .execute()
-    )
-    rows = result.get("values", [])
     items: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
-    for idx, row in enumerate(rows, start=1):
-        padded = row + [""] * (6 - len(row))
+    for idx, row in enumerate(data_rows, start=1):
+        padded = row + [""] * max(0, 6 - len(row))
         no_str, word, meaning_fa, def_en, synonyms_raw, pos = [c.strip() for c in padded[:6]]
         if not word:
             continue
@@ -142,6 +95,16 @@ def sync_vocab_sheet(sheets_service: Any, sheet_id: str) -> list[dict[str, Any]]
     return items
 
 
+def fetch_public_doc_markdown(doc_id_or_url: str) -> str:
+    doc_id = extract_google_id(doc_id_or_url)
+    md_url = "".join(["https://docs.google.com/document/d/", doc_id, "/export?format=md"])
+    try:
+        return fetch_url_text(md_url)
+    except Exception:
+        txt_url = "".join(["https://docs.google.com/document/d/", doc_id, "/export?format=txt"])
+        return fetch_url_text(txt_url)
+
+
 def parse_heading_sections(markdown_text: str, prefix: str) -> list[dict[str, Any]]:
     sections: list[dict[str, Any]] = []
     current_title = ""
@@ -153,7 +116,7 @@ def parse_heading_sections(markdown_text: str, prefix: str) -> list[dict[str, An
                 sections.append(
                     {
                         "id": slugify_id(prefix, current_title),
-                        "title": current_title,
+                        "title": current_title.replace("**", "").strip(),
                         "body": "\n".join(current_lines).strip(),
                     }
                 )
@@ -166,44 +129,42 @@ def parse_heading_sections(markdown_text: str, prefix: str) -> list[dict[str, An
         sections.append(
             {
                 "id": slugify_id(prefix, current_title),
-                "title": current_title,
+                "title": current_title.replace("**", "").strip(),
                 "body": "\n".join(current_lines).strip(),
+            }
+        )
+
+    if not sections and markdown_text.strip():
+        sections.append(
+            {
+                "id": f"{prefix}_full",
+                "title": "Content",
+                "body": markdown_text.strip(),
             }
         )
 
     return sections
 
 
-def sync_grammar_doc(docs_service: Any, doc_id: str) -> list[dict[str, Any]]:
-    doc = docs_service.documents().get(documentId=doc_id).execute()
-    text = extract_doc_text(doc)
-    sections = parse_heading_sections(text, "grammar")
+def sync_doc(doc_id_or_url: str, prefix: str, relative_out: str) -> list[dict[str, Any]]:
+    text = fetch_public_doc_markdown(doc_id_or_url)
+    sections = parse_heading_sections(text, prefix)
 
-    out_path = CONTENT_DIR / "grammar" / "grammar-handbook.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(sections, ensure_ascii=False, indent=2), encoding="utf-8")
-    return sections
-
-
-def sync_english_class_doc(docs_service: Any, doc_id: str) -> list[dict[str, Any]]:
-    doc = docs_service.documents().get(documentId=doc_id).execute()
-    text = extract_doc_text(doc)
-    sections = parse_heading_sections(text, "class")
-
-    out_path = CONTENT_DIR / "units" / "english-class.json"
+    out_path = CONTENT_DIR / relative_out
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(sections, ensure_ascii=False, indent=2), encoding="utf-8")
     return sections
 
 
 def main() -> None:
-    creds = get_credentials()
-    docs_service = build("docs", "v1", credentials=creds)
-    sheets_service = build("sheets", "v4", credentials=creds)
-
     vocab_sheet_id = os.environ.get("VOCAB_SHEET_ID", "").strip()
     grammar_doc_id = os.environ.get("GRAMMAR_DOC_ID", "").strip()
     class_doc_id = os.environ.get("ENGLISH_CLASS_DOC_ID", "").strip()
+
+    if not any([vocab_sheet_id, grammar_doc_id, class_doc_id]):
+        raise RuntimeError(
+            "At least one of VOCAB_SHEET_ID, GRAMMAR_DOC_ID, or ENGLISH_CLASS_DOC_ID must be set."
+        )
 
     summary: dict[str, Any] = {
         "syncedAt": datetime.now(timezone.utc).isoformat(),
@@ -211,21 +172,21 @@ def main() -> None:
     }
 
     if vocab_sheet_id:
-        vocab_items = sync_vocab_sheet(sheets_service, vocab_sheet_id)
+        vocab_items = sync_vocab_sheet(vocab_sheet_id)
         summary["sources"]["vocabularySheet"] = {
             "file": "vocabulary/class-vocab.json",
             "count": len(vocab_items),
         }
 
     if grammar_doc_id:
-        grammar_sections = sync_grammar_doc(docs_service, grammar_doc_id)
+        grammar_sections = sync_doc(grammar_doc_id, "grammar", "grammar/grammar-handbook.json")
         summary["sources"]["grammarHandbook"] = {
             "file": "grammar/grammar-handbook.json",
             "count": len(grammar_sections),
         }
 
     if class_doc_id:
-        class_sections = sync_english_class_doc(docs_service, class_doc_id)
+        class_sections = sync_doc(class_doc_id, "class", "units/english-class.json")
         summary["sources"]["englishClass"] = {
             "file": "units/english-class.json",
             "count": len(class_sections),
