@@ -139,27 +139,33 @@ export function ReviewPage() {
         </div>
 
         <div className="my-6 text-center">
-          <h2 className="ltr-text text-3xl font-extrabold text-forest-950 dark:text-parchment-50">
+          <h2 dir="ltr" className="text-center text-3xl font-extrabold tracking-tight text-forest-950 dark:text-parchment-50">
             {currentCard.word}
           </h2>
-          <p className="ltr-text mt-1 text-sm text-forest-700/80 dark:text-parchment-200/70">
+          <p dir="ltr" className="mt-1 text-center font-mono text-sm text-forest-700/80 dark:text-parchment-200/70">
             {currentCard.phonetic}
           </p>
 
           {revealed && (
-            <div className="mt-6 space-y-3 border-t border-forest-600/15 pt-5 text-right dark:border-white/10">
-              <p className="text-base font-bold text-forest-900 dark:text-parchment-50">
+            <div className="mt-6 space-y-3 border-t border-forest-600/15 pt-5 dark:border-white/10">
+              <p dir="rtl" className="text-right text-base font-bold text-forest-900 dark:text-parchment-50">
                 {currentCard.meaningFa}
               </p>
-              <p className="ltr-text text-xs text-forest-800/80 dark:text-parchment-200/75">
-                {currentCard.definitionEn}
-              </p>
+              {currentCard.definitionEn && (
+                <p
+                  dir="ltr"
+                  className="rounded-xl border border-forest-600/10 bg-white/60 px-3 py-2 text-left text-xs leading-relaxed text-forest-800/85 dark:border-white/8 dark:bg-white/[0.03] dark:text-parchment-200/80"
+                >
+                  {currentCard.definitionEn}
+                </p>
+              )}
               {currentCard.examples[0] && (
                 <div className="rounded-2xl bg-forest-500/8 p-3 dark:bg-white/5">
-                  <p className="ltr-text text-xs font-medium text-forest-950 dark:text-parchment-50">
+                  <p dir="ltr" className="text-left text-xs font-medium leading-relaxed text-forest-950 dark:text-parchment-50">
                     {currentCard.examples[0].en}
                   </p>
-                  <p className="mt-1 text-[11px] text-forest-800/75 dark:text-parchment-200/70">
+                  <div className="my-1.5 border-t border-forest-600/10 dark:border-white/8" />
+                  <p dir="rtl" className="text-right text-[11px] leading-relaxed text-forest-800/80 dark:text-parchment-200/75">
                     {currentCard.examples[0].fa}
                   </p>
                 </div>

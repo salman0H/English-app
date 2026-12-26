@@ -21,17 +21,21 @@ export function GrammarPage() {
 
       {unit?.grammar.map((lesson) => (
         <section key={lesson.id} className="app-card space-y-4 rounded-3xl p-5">
-          <div>
-            <span className="rounded-full bg-forest-600/12 px-2.5 py-0.5 text-[11px] font-bold text-forest-800 dark:bg-forest-400/15 dark:text-forest-300">
-              {lesson.level}
-            </span>
-            <h3 className="ltr-text mt-2 text-lg font-extrabold text-forest-950 dark:text-parchment-50">
-              {lesson.title}
-            </h3>
-            <p className="text-sm font-semibold text-forest-700 dark:text-forest-300">{lesson.titleFa}</p>
-            <p className="mt-2 text-sm leading-relaxed text-forest-900/85 dark:text-parchment-100/85">
-              {lesson.summaryFa}
-            </p>
+          <div className="space-y-2.5">
+            <div dir="ltr" className="flex items-center justify-between gap-2">
+              <h3 className="text-left text-lg font-extrabold tracking-tight text-forest-950 dark:text-parchment-50">
+                {lesson.title}
+              </h3>
+              <span className="shrink-0 rounded-md bg-forest-600/12 px-2 py-0.5 text-[11px] font-bold text-forest-800 dark:bg-forest-400/15 dark:text-forest-300">
+                {lesson.level}
+              </span>
+            </div>
+            <div className="border-t border-forest-600/10 pt-2.5 dark:border-white/8">
+              <p className="text-sm font-bold text-forest-700 dark:text-forest-300">{lesson.titleFa}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-forest-900/85 dark:text-parchment-100/85">
+                {lesson.summaryFa}
+              </p>
+            </div>
           </div>
 
           <div className="space-y-2.5">
