@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
 import { GroqAnalyzerPage } from './features/analyzer/GroqAnalyzerPage';
@@ -9,6 +10,7 @@ import { ProgressPage } from './features/progress/ProgressPage';
 import { ReviewPage } from './features/review/ReviewPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { VocabularyPage } from './features/vocabulary/VocabularyPage';
+import { useAppStore } from './store/useAppStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,10 +22,24 @@ const queryClient = new QueryClient({
 });
 
 export function App() {
+  const theme = useAppStore((s) => s.theme);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [theme]);
+
   return (
     <QueryClientProvider client={queryClient}>
       <HashRouter>
         <Routes>
+          {/* صفحه ورود/ثبت‌نام تمام‌صفحه بدون اسکرول */}
+          <Route path="/login" element={<LoginPage />} />
+
           <Route element={<AppShell />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/vocabulary" element={<VocabularyPage />} />
@@ -32,7 +48,6 @@ export function App() {
             <Route path="/analyze" element={<GroqAnalyzerPage />} />
             <Route path="/progress" element={<ProgressPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/login" element={<LoginPage />} />
           </Route>
         </Routes>
       </HashRouter>
