@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { logAppError } from '../../data/logging/errorLogger';
 import { isSupabaseConfigured, supabase } from '../../data/supabase/client';
 import { useAppStore } from '../../store/useAppStore';
+import { notifyApp } from '../../store/useNotificationStore';
 
 function formatAuthError(rawMessage: string): string {
   const lower = rawMessage.toLowerCase();
@@ -66,9 +67,12 @@ export function LoginPage() {
             displayName: chosenName,
           });
           await syncAccountData(data.user.id, chosenName);
+          notifyApp({ type: 'success', title: 'خوش آمدی!', message: 'حساب کاربری با موفقیت ساخته شد.' });
           navigate('/');
         } else if (data.user) {
-          setMessage('حساب ساخته شد. لینک تأیید ارسال‌شده به ایمیلت را بزن و سپس وارد شو.');
+          const msg = 'حساب ساخته شد. لینک تأیید ارسال‌شده به ایمیلت را بزن و سپس وارد شو.';
+          setMessage(msg);
+          notifyApp({ type: 'success', title: 'ثبت‌نام انجام شد', message: msg, durationMs: 6000 });
         }
       } else {
         const { data, error: signInErr } = await supabase.auth.signInWithPassword({
@@ -88,15 +92,18 @@ export function LoginPage() {
             displayName: resolvedName,
           });
           await syncAccountData(data.user.id, resolvedName);
+          notifyApp({ type: 'success', message: `خوش آمدی ${resolvedName}!` });
           navigate('/');
         }
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'خطا در احراز هویت';
+      const friendly = formatAuthError(raw);
       await logAppError('auth', `${mode} failed: ${raw}`, {
         details: { mode, email: cleanEmail },
+        toastMessage: friendly,
       });
-      setError(formatAuthError(raw));
+      setError(friendly);
     } finally {
       setLoading(false);
     }

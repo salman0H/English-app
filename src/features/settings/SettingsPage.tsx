@@ -6,6 +6,7 @@ import { db } from '../../data/db/dexie';
 import { clearErrorLogs, logAppError } from '../../data/logging/errorLogger';
 import { supabase } from '../../data/supabase/client';
 import { useAppStore } from '../../store/useAppStore';
+import { notifyApp } from '../../store/useNotificationStore';
 
 export function SettingsPage() {
   const {
@@ -46,6 +47,7 @@ export function SettingsPage() {
     }
 
     setSavedNotice(true);
+    notifyApp({ type: 'success', message: 'نام نمایشی با موفقیت ذخیره شد.' });
     setTimeout(() => setSavedNotice(false), 2000);
   }
 
@@ -56,6 +58,7 @@ export function SettingsPage() {
     const { clearLocalUserData } = await import('../../data/sync/syncEngine');
     await clearLocalUserData();
     setUser(null);
+    notifyApp({ type: 'info', message: 'از حساب کاربری خارج شدی.' });
   }
 
   async function handleCopyLogs() {
@@ -68,6 +71,7 @@ export function SettingsPage() {
       .join('\n');
     await navigator.clipboard.writeText(text);
     setCopiedLogs(true);
+    notifyApp({ type: 'success', message: 'لاگ خطاها در کلیپ‌بورد کپی شد.' });
     setTimeout(() => setCopiedLogs(false), 2000);
   }
 

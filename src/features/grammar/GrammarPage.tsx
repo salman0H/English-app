@@ -6,6 +6,7 @@ import { addDailyScore } from '../../data/db/dexie';
 import { runLessonAI } from '../../data/groq/client';
 import { BiDiLines } from '../../design-system/BiDiLines';
 import { useAppStore } from '../../store/useAppStore';
+import { notifyApp } from '../../store/useNotificationStore';
 import type { GrammarLesson } from '../../types/content';
 
 interface ExampleState {
@@ -69,12 +70,14 @@ export function GrammarPage() {
         await addDailyScore(10);
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطا در تولید مثال‌ها';
+      notifyApp({ type: 'error', title: 'خطا در ساخت مثال گرامر', message: msg });
       setAiStates((prev) => ({
         ...prev,
         [lesson.id]: {
           loading: false,
           output: prev[lesson.id]?.output ?? '',
-          error: err instanceof Error ? err.message : 'خطا در تولید مثال‌ها',
+          error: msg,
           variation,
         },
       }));

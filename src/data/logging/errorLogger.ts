@@ -1,4 +1,5 @@
 import { db, type AppErrorSource } from '../db/dexie';
+import { notifyApp } from '../../store/useNotificationStore';
 
 const MAX_STORED_LOGS = 50;
 
@@ -18,7 +19,7 @@ function serializeDetails(details: unknown): string | undefined {
 export async function logAppError(
   source: AppErrorSource,
   message: string,
-  options?: { status?: number; details?: unknown },
+  options?: { status?: number; details?: unknown; toastMessage?: string },
 ): Promise<void> {
   const createdAt = new Date().toISOString();
   const serialized = serializeDetails(options?.details);
@@ -29,6 +30,13 @@ export async function logAppError(
     details: serialized,
     createdAt,
   });
+
+  if (options?.toastMessage) {
+    notifyApp({
+      type: 'error',
+      message: options.toastMessage,
+    });
+  }
 
   try {
     await db.errorLogs.add({

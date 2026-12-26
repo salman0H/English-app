@@ -19,6 +19,7 @@ import { addDailyScore, db } from '../../data/db/dexie';
 import { runLessonAI } from '../../data/groq/client';
 import { BiDiLines } from '../../design-system/BiDiLines';
 import { useAppStore } from '../../store/useAppStore';
+import { notifyApp } from '../../store/useNotificationStore';
 
 type StudioTab = 'writing-feedback' | 'writing-model' | 'speaking-drills';
 
@@ -137,7 +138,9 @@ export function GroqAnalyzerPage() {
         await addDailyScore(activeTab === 'writing-feedback' ? 20 : 12);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در اجرای تمرین هوشمند');
+      const msg = err instanceof Error ? err.message : 'خطا در اجرای تمرین هوشمند';
+      setError(msg);
+      notifyApp({ type: 'error', title: 'خطا در تمرین هوشمند', message: msg });
     } finally {
       setLoading(false);
     }

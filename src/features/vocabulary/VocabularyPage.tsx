@@ -6,6 +6,7 @@ import { addDailyScore, db } from '../../data/db/dexie';
 import { runLessonAI } from '../../data/groq/client';
 import { BiDiLines } from '../../design-system/BiDiLines';
 import { useAppStore } from '../../store/useAppStore';
+import { notifyApp } from '../../store/useNotificationStore';
 import type { VocabularyItem } from '../../types/content';
 
 function speakWord(text: string) {

@@ -4,6 +4,7 @@ import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
 import { supabase } from './data/supabase/client';
 import { flushSyncOutbox, pullFromSupabase, syncAccountData } from './data/sync/syncEngine';
+import { NotificationHost } from './design-system/NotificationHost';
 import { GroqAnalyzerPage } from './features/analyzer/GroqAnalyzerPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -109,6 +110,7 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <NotificationHost />
       <HashRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
