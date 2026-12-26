@@ -22,7 +22,18 @@ export interface LessonAIContext {
   variation?: number;
 }
 
+export interface AIQuotaInfo {
+  requestsUsed: number;
+  requestsLimit: number;
+  tokensUsed: number;
+  tokensLimit: number;
+  isUnlimited: boolean;
+}
+
 export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
+export const DEFAULT_DAILY_REQUEST_LIMIT = 50;
+export const DEFAULT_DAILY_TOKEN_LIMIT = 60000;
+const ADMIN_EMAIL = 'salmanhashemi247@gmail.com';
 const MAX_WRITING_CHARS = 1800;
 
 async function computeCacheHash(taskType: LessonAITaskType, payload: LessonAIContext): Promise<string> {
@@ -34,11 +45,56 @@ async function computeCacheHash(taskType: LessonAITaskType, payload: LessonAICon
     .join('');
 }
 
+export async function fetchTodayAIQuota(userId?: string, email?: string): Promise<AIQuotaInfo | null> {
+  if (!userId) return null;
+  const isUnlimited = email?.trim().toLowerCase() === ADMIN_EMAIL;
+
+  if (!supabase) {
+    return {
+      requestsUsed: 0,
+      requestsLimit: DEFAULT_DAILY_REQUEST_LIMIT,
+      tokensUsed: 0,
+      tokensLimit: DEFAULT_DAILY_TOKEN_LIMIT,
+      isUnlimited,
+    };
+  }
+
+  try {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const { data, error } = await supabase
+      .from('ai_usage_daily')
+      .select('requests_used, tokens_used')
+      .eq('user_id', userId)
+      .eq('usage_date', todayUtc)
+      .maybeSingle();
+
+    if (error) {
+      return {
+        requestsUsed: 0,
+        requestsLimit: DEFAULT_DAILY_REQUEST_LIMIT,
+        tokensUsed: 0,
+        tokensLimit: DEFAULT_DAILY_TOKEN_LIMIT,
+        isUnlimited,
+      };
+    }
+
+    return {
+      requestsUsed: Number(data?.requests_used ?? 0),
+      requestsLimit: DEFAULT_DAILY_REQUEST_LIMIT,
+      tokensUsed: Number(data?.tokens_used ?? 0),
+      tokensLimit: DEFAULT_DAILY_TOKEN_LIMIT,
+      isUnlimited,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function runLessonAI(params: {
   taskType: LessonAITaskType;
   context: LessonAIContext;
   historyLabel: string;
-}): Promise<{ output: string; model: string; fromCache: boolean; inputHash: string }> {
+}): Promise<{ output: string; model: string; fromCache: boolean; inputHash: string; quota?: AIQuotaInfo }> {
   const sanitizedContext: LessonAIContext = {
     ...params.context,
     userWriting: params.context.userWriting?.trim().slice(0, MAX_WRITING_CHARS),
@@ -62,6 +118,7 @@ export async function runLessonAI(params: {
 
   let output = '';
   let model = GROQ_DEFAULT_MODEL;
+  let quota: AIQuotaInfo | undefined;
 
   if (supabase) {
     const fnName =
@@ -81,15 +138,20 @@ export async function runLessonAI(params: {
     if (error) {
       let detail = error.message;
       let status: number | undefined;
+      let friendlyQuotaMessage: string | null = null;
       const ctx = (error as { context?: Response }).context;
       if (ctx && typeof ctx.json === 'function') {
         status = ctx.status;
         try {
           const errBody = (await ctx.json()) as {
+            code?: string;
             error?: string;
             message?: string;
             attemptedModels?: string[];
           };
+          if (errBody?.code === 'DAILY_QUOTA_EXCEEDED' || errBody?.code === 'RATE_LIMITED') {
+            friendlyQuotaMessage = errBody.error || null;
+          }
           if (errBody?.error || errBody?.message) {
             detail = `${errBody.error || errBody.message} (HTTP ${ctx.status})`;
           }
@@ -98,6 +160,7 @@ export async function runLessonAI(params: {
             details: {
               fnName,
               taskType: params.taskType,
+              code: errBody?.code,
               hasSession: Boolean(sessionData.session),
               attemptedModels: errBody?.attemptedModels,
             },
@@ -114,11 +177,17 @@ export async function runLessonAI(params: {
           details: { fnName, taskType: params.taskType, hasSession: Boolean(sessionData.session) },
         });
       }
+
+      if (friendlyQuotaMessage) {
+        throw new Error(friendlyQuotaMessage);
+      }
       throw new Error(`خطا در فراخوانی دستیار هوشمند درس: ${detail}`);
     }
 
-    output = ((data as { output?: string })?.output ?? '').trim();
-    model = (data as { model?: string })?.model ?? GROQ_DEFAULT_MODEL;
+    const payload = data as { output?: string; model?: string; quota?: AIQuotaInfo } | null;
+    output = (payload?.output ?? '').trim();
+    model = payload?.model ?? GROQ_DEFAULT_MODEL;
+    quota = payload?.quota;
   } else if (proxyUrl) {
     const res = await fetch(proxyUrl, {
       method: 'POST',
@@ -135,9 +204,10 @@ export async function runLessonAI(params: {
       });
       throw new Error(`خطا در ارتباط با سرور Groq (HTTP ${res.status})`);
     }
-    const data = (await res.json()) as { output?: string; model?: string };
+    const data = (await res.json()) as { output?: string; model?: string; quota?: AIQuotaInfo };
     output = (data.output ?? '').trim();
     model = data.model ?? GROQ_DEFAULT_MODEL;
+    quota = data.quota;
   } else {
     await logAppError('groq', 'Supabase client is not configured at build time', {
       details: { taskType: params.taskType },
@@ -167,5 +237,5 @@ export async function runLessonAI(params: {
     createdAt: new Date().toISOString(),
   });
 
-  return { output, model, fromCache: false, inputHash };
+  return { output, model, fromCache: false, inputHash, quota };
 }

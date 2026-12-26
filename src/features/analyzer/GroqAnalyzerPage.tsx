@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCurriculumPack } from '../../data/content/roadmap';
 import { addDailyScore, db } from '../../data/db/dexie';
-import { runLessonAI } from '../../data/groq/client';
+import { fetchTodayAIQuota, runLessonAI, type AIQuotaInfo } from '../../data/groq/client';
 import { BiDiLines } from '../../design-system/BiDiLines';
 import { useAppStore } from '../../store/useAppStore';
 import { notifyApp } from '../../store/useNotificationStore';
@@ -42,6 +42,7 @@ export function GroqAnalyzerPage() {
   const [output, setOutput] = useState('');
   const [loading, setLoading] = useState(false);
   const [variation, setVariation] = useState(1);
+  const [quota, setQuota] = useState<AIQuotaInfo | null>(null);
 
   const history = useLiveQuery(() => db.groqAnalyses.orderBy('id').reverse().limit(5).toArray(), []);
 
@@ -50,6 +51,17 @@ export function GroqAnalyzerPage() {
       setActiveTab(resolveTab(initialTab));
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) return;
+    void fetchTodayAIQuota(user.id, user.email).then((q) => {
+      if (active && q) setQuota(q);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   function switchTab(tab: StudioTab) {
     setActiveTab(tab);
@@ -134,6 +146,9 @@ export function GroqAnalyzerPage() {
       });
 
       setOutput(res.output);
+      if (res.quota) {
+        setQuota(res.quota);
+      }
       if (!res.fromCache) {
         await addDailyScore(activeTab === 'writing-feedback' ? 20 : 12);
       }
@@ -152,9 +167,18 @@ export function GroqAnalyzerPage() {
           <p className="text-xs font-semibold text-forest-700 dark:text-forest-300">
             متصل به بسته رندوم امروز (بدون پرامپت آزاد)
           </p>
-          <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">
-            تمرین هوشمند درس
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-extrabold text-forest-950 dark:text-parchment-50">
+              تمرین هوشمند درس
+            </h2>
+            {quota && (
+              <span className="rounded-full bg-forest-600/12 px-2.5 py-0.5 text-[11px] font-bold text-forest-800 dark:bg-forest-400/15 dark:text-forest-200">
+                {quota.isUnlimited
+                  ? 'سهمیه: نامحدود'
+                  : `باقی‌مانده امروز: ${Math.max(0, quota.requestsLimit - quota.requestsUsed)} از ${quota.requestsLimit}`}
+              </span>
+            )}
+          </div>
         </div>
 
         <button

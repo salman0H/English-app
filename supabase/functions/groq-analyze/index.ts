@@ -1,5 +1,6 @@
 // Supabase Edge Function — Strictly Scoped Lesson-Aware Groq Proxy
 // Self-healing live model discovery + automatic failover (404 / 429 / 5xx)
+// Per-user daily API call & token quota + per-minute burst rate limiting
 // Deploy to `smooth-function` (or `groq-analyze`) and set secret: GROQ_API_KEY
 
 const corsHeaders = {
@@ -13,6 +14,13 @@ const MAX_OUTPUT_TOKENS = 1600;
 const MAX_MODEL_ATTEMPTS = 4;
 const MODELS_CACHE_TTL_MS = 30 * 60 * 1000;
 const MODEL_COOLDOWN_MS = 5 * 60 * 1000;
+
+const DAILY_REQUEST_LIMIT = Math.max(1, Number(Deno.env.get('GROQ_DAILY_REQUEST_LIMIT') ?? 50));
+const DAILY_TOKEN_LIMIT = Math.max(2000, Number(Deno.env.get('GROQ_DAILY_TOKEN_LIMIT') ?? 60000));
+const PER_MINUTE_REQUEST_LIMIT = Math.max(1, Number(Deno.env.get('GROQ_PER_MINUTE_LIMIT') ?? 5));
+const PER_MINUTE_WINDOW_MS = 60 * 1000;
+
+const ADMIN_EMAILS = new Set(['salmanhashemi247@gmail.com']);
 
 const GROQ_BASE_URL = ['https://', 'api.groq.com', '/openai/v1'].join('');
 
@@ -35,6 +43,8 @@ const EXCLUDED_MODEL_PATTERN =
 
 let cachedModels: { ids: string[]; fetchedAt: number } | null = null;
 const modelCooldownUntil = new Map<string, number>();
+const minuteHitsByActor = new Map<string, number[]>();
+const memoryDailyUsage = new Map<string, { requestsUsed: number; tokensUsed: number }>();
 
 type TaskType =
   | 'grammar_examples'
@@ -56,6 +66,25 @@ interface LessonContext {
   variation?: number;
 }
 
+interface QuotaSnapshot {
+  requestsUsed: number;
+  requestsLimit: number;
+  tokensUsed: number;
+  tokensLimit: number;
+  isUnlimited: boolean;
+}
+
+interface ResolvedActor {
+  actorKey: string;
+  userId: string | null;
+  email: string | null;
+  isAdmin: boolean;
+}
+
+function getTodayUtcDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function cleanStr(val: unknown, maxLen: number): string {
   return String(val ?? '').trim().slice(0, maxLen);
 }
@@ -71,6 +100,160 @@ function cleanWords(val: unknown): string[] {
 function rankModelId(id: string): number {
   const idx = PREFERRED_MODEL_PATTERNS.findIndex((pattern) => pattern.test(id));
   return idx === -1 ? PREFERRED_MODEL_PATTERNS.length + 1 : idx;
+}
+
+async function resolveActor(req: Request): Promise<ResolvedActor> {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonOrServiceKey =
+    Deno.env.get('SUPABASE_ANON_KEY') ||
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ||
+    req.headers.get('apikey') ||
+    '';
+  const authHeader = req.headers.get('Authorization') || '';
+
+  if (supabaseUrl && authHeader.startsWith('Bearer ') && anonOrServiceKey) {
+    try {
+      const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: 'GET',
+        headers: {
+          Authorization: authHeader,
+          apikey: anonOrServiceKey,
+        },
+      });
+      if (userRes.ok) {
+        const userData = (await userRes.json()) as { id?: string; email?: string };
+        if (userData?.id) {
+          const email = (userData.email ?? '').trim().toLowerCase() || null;
+          return {
+            actorKey: `user:${userData.id}`,
+            userId: userData.id,
+            email,
+            isAdmin: Boolean(email && ADMIN_EMAILS.has(email)),
+          };
+        }
+      }
+    } catch {
+      // Fallback to IP-scoped actor if auth lookup is temporarily unreachable
+    }
+  }
+
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  return {
+    actorKey: `anon:${forwarded}`,
+    userId: null,
+    email: null,
+    isAdmin: false,
+  };
+}
+
+function checkMinuteRateLimit(actorKey: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const windowStart = now - PER_MINUTE_WINDOW_MS;
+  const recent = (minuteHitsByActor.get(actorKey) ?? []).filter((ts) => ts > windowStart);
+
+  if (recent.length >= PER_MINUTE_REQUEST_LIMIT) {
+    const oldest = recent[0];
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + PER_MINUTE_WINDOW_MS - now) / 1000));
+    minuteHitsByActor.set(actorKey, recent);
+    return { allowed: false, retryAfterSec };
+  }
+
+  recent.push(now);
+  minuteHitsByActor.set(actorKey, recent);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+async function getDailyUsage(actor: ResolvedActor, usageDate: string): Promise<{ requestsUsed: number; tokensUsed: number }> {
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (actor.userId && supabaseUrl && serviceKey) {
+    try {
+      const url = `${supabaseUrl}/rest/v1/ai_usage_daily?user_id=eq.${encodeURIComponent(actor.userId)}&usage_date=eq.${usageDate}&select=requests_used,tokens_used`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+        },
+      });
+      if (res.ok) {
+        const rows = (await res.json()) as Array<{ requests_used?: number; tokens_used?: number }>;
+        const row = rows[0];
+        return {
+          requestsUsed: Number(row?.requests_used ?? 0),
+          tokensUsed: Number(row?.tokens_used ?? 0),
+        };
+      }
+    } catch {
+      // Fallback to in-memory counter if table does not exist yet
+    }
+  }
+
+  const memKey = `${actor.actorKey}:${usageDate}`;
+  return memoryDailyUsage.get(memKey) ?? { requestsUsed: 0, tokensUsed: 0 };
+}
+
+async function recordDailyUsage(
+  actor: ResolvedActor,
+  usageDate: string,
+  tokensUsedDelta: number,
+): Promise<{ requestsUsed: number; tokensUsed: number }> {
+  const safeTokens = Math.max(0, Math.round(tokensUsedDelta));
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (actor.userId && supabaseUrl && serviceKey) {
+    try {
+      const res = await fetch(`${supabaseUrl}/rest/v1/rpc/consume_ai_quota`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+        },
+        body: JSON.stringify({
+          p_user_id: actor.userId,
+          p_tokens: safeTokens,
+          p_usage_date: usageDate,
+        }),
+      });
+      if (res.ok) {
+        const rows = (await res.json()) as Array<{ requests_used?: number; tokens_used?: number }>;
+        const row = rows[0];
+        if (row) {
+          return {
+            requestsUsed: Number(row.requests_used ?? 1),
+            tokensUsed: Number(row.tokens_used ?? safeTokens),
+          };
+        }
+      }
+    } catch {
+      // Fallback to in-memory counter if RPC is not deployed yet
+    }
+  }
+
+  const memKey = `${actor.actorKey}:${usageDate}`;
+  const prev = memoryDailyUsage.get(memKey) ?? { requestsUsed: 0, tokensUsed: 0 };
+  const next = {
+    requestsUsed: prev.requestsUsed + 1,
+    tokensUsed: prev.tokensUsed + safeTokens,
+  };
+  memoryDailyUsage.set(memKey, next);
+  return next;
+}
+
+function buildQuotaSnapshot(
+  usage: { requestsUsed: number; tokensUsed: number },
+  isAdmin: boolean,
+): QuotaSnapshot {
+  return {
+    requestsUsed: usage.requestsUsed,
+    requestsLimit: DAILY_REQUEST_LIMIT,
+    tokensUsed: usage.tokensUsed,
+    tokensLimit: DAILY_TOKEN_LIMIT,
+    isUnlimited: isAdmin,
+  };
 }
 
 async function getCandidateModels(apiKey: string): Promise<string[]> {
@@ -266,6 +449,45 @@ Deno.serve(async (req) => {
       });
     }
 
+    const actor = await resolveActor(req);
+    const usageDate = getTodayUtcDate();
+
+    if (!actor.isAdmin) {
+      const minuteCheck = checkMinuteRateLimit(actor.actorKey);
+      if (!minuteCheck.allowed) {
+        return new Response(
+          JSON.stringify({
+            code: 'RATE_LIMITED',
+            error: `درخواست‌های پیاپی زیاد است. لطفاً ${minuteCheck.retryAfterSec} ثانیه صبر کن و دوباره امتحان کن.`,
+            retryAfterSec: minuteCheck.retryAfterSec,
+          }),
+          {
+            status: 429,
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/json',
+              'Retry-After': String(minuteCheck.retryAfterSec),
+            },
+          },
+        );
+      }
+
+      const currentUsage = await getDailyUsage(actor, usageDate);
+      if (currentUsage.requestsUsed >= DAILY_REQUEST_LIMIT || currentUsage.tokensUsed >= DAILY_TOKEN_LIMIT) {
+        return new Response(
+          JSON.stringify({
+            code: 'DAILY_QUOTA_EXCEEDED',
+            error: `سهمیه روزانه دستیار هوشمند (${DAILY_REQUEST_LIMIT} درخواست در روز) به پایان رسیده است. فردا دوباره شارژ می‌شود.`,
+            quota: buildQuotaSnapshot(currentUsage, false),
+          }),
+          {
+            status: 429,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          },
+        );
+      }
+    }
+
     const candidates = await getCandidateModels(apiKey);
     const endpoint = `${GROQ_BASE_URL}/chat/completions`;
 
@@ -297,11 +519,17 @@ Deno.serve(async (req) => {
       const output = (data?.choices?.[0]?.message?.content ?? '').trim();
 
       if (groqRes.ok && output) {
+        const estimatedTokens = Math.ceil((prompts.systemPrompt.length + prompts.userPrompt.length + output.length) / 4);
+        const totalTokens = Number(data?.usage?.total_tokens ?? estimatedTokens);
+        const updatedUsage = await recordDailyUsage(actor, usageDate, totalTokens);
+
         return new Response(
           JSON.stringify({
             output,
             model: data?.model ?? model,
             attemptedModels,
+            usage: { totalTokens },
+            quota: buildQuotaSnapshot(updatedUsage, actor.isAdmin),
           }),
           {
             status: 200,
