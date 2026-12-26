@@ -2,6 +2,7 @@ name: Weekly Content Sync
 
 on:
   schedule:
+    # هر دوشنبه ساعت ۰۴:۰۰ UTC
     - cron: "0 4 * * 1"
   workflow_dispatch:
 
@@ -13,15 +14,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Sync Google Docs content (ready for parser script)
-        run: |
-          echo "Add scripts/content-pipeline/fetch_docs.py once Google Docs structure is finalized."
+          cache: "pip"
+          cache-dependency-path: scripts/content-pipeline/requirements.txt
+
+      - name: Install pipeline dependencies
+        run: pip install -r scripts/content-pipeline/requirements.txt
+
+      - name: Fetch and normalize Google Docs & Sheets
+        run: python scripts/content-pipeline/sync_content.py
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          VOCAB_SHEET_ID: ${{ secrets.VOCAB_SHEET_ID }}
+          GRAMMAR_DOC_ID: ${{ secrets.GRAMMAR_DOC_ID }}
+          ENGLISH_CLASS_DOC_ID: ${{ secrets.ENGLISH_CLASS_DOC_ID }}
+
+      - name: Validate generated JSON content
+        run: python scripts/content-pipeline/validate_content.py
+
       - name: Commit updated content if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/content/
-          git diff --cached --quiet || (git commit -m "chore: weekly content update" && git push)
+          git diff --cached --quiet || (git commit -m "chore(content): weekly Google Docs & Sheets sync" && git push)
