@@ -40,9 +40,9 @@ export function GrammarPage() {
                 key={index}
                 className="rounded-2xl border border-forest-600/15 bg-white/75 p-3.5 dark:border-white/10 dark:bg-white/5"
               >
-                <p className="ltr-text text-xs font-bold text-forest-700 dark:text-forest-300">{rule.pattern}</p>
-                <p className="ltr-text mt-1 text-sm text-forest-950 dark:text-parchment-50">{rule.direct}</p>
-                <p className="mt-1 text-xs font-medium text-forest-800/85 dark:text-parchment-200/80">
+                <p dir="ltr" className="ltr-text text-xs font-bold text-forest-700 dark:text-forest-300">{rule.pattern}</p>
+                <p dir="ltr" className="ltr-text mt-1 text-sm text-forest-950 dark:text-parchment-50">{rule.direct}</p>
+                <p dir="auto" className="bidi-auto mt-1 text-xs font-medium text-forest-800/85 dark:text-parchment-200/80">
                   {rule.reported}
                 </p>
               </div>

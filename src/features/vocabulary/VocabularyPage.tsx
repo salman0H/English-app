@@ -169,7 +169,7 @@ export function VocabularyPage() {
 
               <div>
                 <h4 className="mb-2 text-xs font-bold text-forest-700 dark:text-forest-300">Collocations</h4>
-                <div className="flex flex-wrap gap-2">
+                <div dir="ltr" className="flex flex-wrap gap-2">
                   {selected.collocations.map((col) => (
                     <span
                       key={col}
@@ -189,7 +189,7 @@ export function VocabularyPage() {
                       key={idx}
                       className="rounded-2xl border border-forest-600/15 bg-white/80 p-3 dark:border-white/10 dark:bg-white/5"
                     >
-                      <p className="ltr-text text-sm font-medium text-forest-950 dark:text-parchment-50">{ex.en}</p>
+                      <p dir="ltr" className="ltr-text text-sm font-medium text-forest-950 dark:text-parchment-50">{ex.en}</p>
                       <p className="mt-1 text-xs text-forest-800/80 dark:text-parchment-200/75">{ex.fa}</p>
                     </div>
                   ))}
@@ -199,7 +199,7 @@ export function VocabularyPage() {
               {selected.wordFamily.length > 0 && (
                 <div>
                   <h4 className="mb-2 text-xs font-bold text-forest-700 dark:text-forest-300">Word Family</h4>
-                  <div className="flex flex-wrap gap-2">
+                  <div dir="ltr" className="flex flex-wrap gap-2">
                     {selected.wordFamily.map((wf) => (
                       <span
                         key={wf.word}

@@ -162,8 +162,12 @@ export function GroqAnalyzerPage() {
           <h3 className="mb-3 text-sm font-extrabold text-forest-900 dark:text-forest-300">
             خروجی تحلیل آموزشی
           </h3>
-          <div className="whitespace-pre-wrap text-sm leading-7 text-forest-950 dark:text-parchment-100">
-            {output}
+          <div className="space-y-1.5 text-sm leading-7 text-forest-950 dark:text-parchment-100">
+            {output.split('\n').map((line, idx) => (
+              <p key={idx} dir="auto" className="bidi-auto min-h-[1.25rem]">
+                {line}
+              </p>
+            ))}
           </div>
         </section>
       )}
@@ -179,12 +183,16 @@ export function GroqAnalyzerPage() {
             <details key={item.id} className="app-card rounded-2xl p-3.5">
               <summary className="cursor-pointer text-xs font-bold text-forest-950 dark:text-parchment-50">
                 {item.presetTitle} —{' '}
-                <span className="font-normal text-forest-700 dark:text-parchment-200/75">
+                <span dir="auto" className="bidi-auto font-normal text-forest-700 dark:text-parchment-200/75">
                   {item.inputText.slice(0, 65)}...
                 </span>
               </summary>
-              <div className="mt-3 whitespace-pre-wrap border-t border-forest-600/15 pt-3 text-xs leading-6 text-forest-900 dark:border-white/10 dark:text-parchment-100">
-                {item.outputMarkdown}
+              <div className="mt-3 space-y-1 border-t border-forest-600/15 pt-3 text-xs leading-6 text-forest-900 dark:border-white/10 dark:text-parchment-100">
+                {item.outputMarkdown.split('\n').map((line, idx) => (
+                  <p key={idx} dir="auto" className="bidi-auto min-h-[1rem]">
+                    {line}
+                  </p>
+                ))}
               </div>
             </details>
           ))}

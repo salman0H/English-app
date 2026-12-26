@@ -70,8 +70,16 @@
   box-shadow: var(--glass-shadow);
 }
 
-.ltr-text {
-  direction: ltr;
-  unicode-bidi: isolate;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+@layer components {
+  .ltr-text {
+    direction: ltr;
+    text-align: left;
+    unicode-bidi: isolate;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  .bidi-auto {
+    unicode-bidi: plaintext;
+    text-align: start;
+  }
 }
