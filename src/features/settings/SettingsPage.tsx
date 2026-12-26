@@ -1,4 +1,5 @@
-import { LogOut, Moon, Sun } from 'lucide-react';
+import { Check, LogOut, Moon, Sun, UserPen } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../data/supabase/client';
 import { useAppStore } from '../../store/useAppStore';
@@ -9,9 +10,28 @@ export function SettingsPage() {
     toggleTheme,
     dailyGoalMinutes,
     setDailyGoalMinutes,
+    customDisplayName,
+    setCustomDisplayName,
     user,
     setUser,
   } = useAppStore();
+
+  const [nameInput, setNameInput] = useState(user?.displayName || customDisplayName || '');
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  async function handleSaveName(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = nameInput.trim();
+    setCustomDisplayName(cleaned);
+
+    if (user && supabase && cleaned) {
+      await supabase.auth.updateUser({ data: { display_name: cleaned } });
+      await supabase.from('profiles').upsert({ id: user.id, display_name: cleaned });
+    }
+
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2000);
+  }
 
   async function handleLogout() {
     if (supabase) {
@@ -23,6 +43,31 @@ export function SettingsPage() {
   return (
     <div className="space-y-4">
       <h2 className="px-1 text-xl font-extrabold text-forest-950 dark:text-parchment-50">تنظیمات</h2>
+
+      {/* نام نمایشی دلخواه */}
+      <form onSubmit={handleSaveName} className="app-card space-y-3 rounded-3xl p-5">
+        <div className="flex items-center gap-2">
+          <UserPen className="h-4 w-4 text-forest-700 dark:text-forest-300" />
+          <h3 className="text-sm font-extrabold">نام نمایشی دلخواه</h3>
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            maxLength={32}
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            placeholder="نام دلخواهت را بنویس..."
+            className="flex-1 rounded-2xl border border-forest-600/20 bg-white/85 px-3.5 py-2.5 text-sm outline-none focus:border-forest-600 dark:border-white/10 dark:bg-black/25"
+          />
+          <button
+            type="submit"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-forest-600 px-5 py-2.5 text-xs font-bold text-parchment-50 transition hover:bg-forest-700 dark:bg-forest-500"
+          >
+            {savedNotice ? <Check className="h-4 w-4" /> : null}
+            <span>{savedNotice ? 'ذخیره شد' : 'ذخیره'}</span>
+          </button>
+        </div>
+      </form>
 
       {/* ظاهر */}
       <section className="app-card space-y-3 rounded-3xl p-5">
@@ -66,7 +111,7 @@ export function SettingsPage() {
       {/* وضعیت حساب کاربری */}
       <section className="app-card flex items-center justify-between rounded-3xl p-5">
         <div>
-          <p className="text-sm font-extrabold">{user ? user.displayName : 'حالت مهمان'}</p>
+          <p className="text-sm font-extrabold">{user?.displayName || customDisplayName || 'حالت مهمان'}</p>
           <p className="text-xs text-forest-800/75 dark:text-parchment-200/75">
             {user ? user.email : 'برای ذخیره ابری امتیازها و دسترسی به Groq وارد شو'}
           </p>

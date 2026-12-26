@@ -23,6 +23,8 @@ const SIDEBAR_ITEMS = [
 
 export function DesktopSidebar() {
   const user = useAppStore((s) => s.user);
+  const customDisplayName = useAppStore((s) => s.customDisplayName);
+  const shownName = user?.displayName || customDisplayName;
 
   return (
     <aside className="hidden lg:fixed lg:inset-y-0 lg:right-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:p-4">
@@ -66,7 +68,7 @@ export function DesktopSidebar() {
         >
           <LogIn className="h-4 w-4 text-forest-600 dark:text-forest-400" />
           <div className="min-w-0 flex-1">
-            <p className="truncate">{user ? user.displayName : 'ورود به حساب کاربری'}</p>
+            <p className="truncate">{shownName || 'ورود به حساب کاربری'}</p>
             <p className="text-[10px] font-normal text-forest-700/75 dark:text-parchment-200/70">
               {user ? 'همگام‌سازی فعال' : 'حالت مهمان'}
             </p>

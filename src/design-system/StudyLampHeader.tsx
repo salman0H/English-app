@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAppStore } from '../store/useAppStore';
 
 export function TopHeader() {
-  const { theme, toggleTheme, user } = useAppStore();
+  const { theme, toggleTheme, user, customDisplayName } = useAppStore();
+  const shownName = user?.displayName || customDisplayName;
 
   return (
     <header
@@ -11,7 +12,6 @@ export function TopHeader() {
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
     >
       <div className="mx-auto flex max-w-4xl items-center justify-between px-4 sm:px-6">
-        {/* در دسکتاپ برند داخل سایدبار نمایش داده می‌شود تا تکرار نشود */}
         <Link to="/" className="flex items-center gap-2.5 lg:invisible">
           <img
             src="./icons/pwa-192x192.png"
@@ -39,7 +39,7 @@ export function TopHeader() {
             className="glass-pill flex h-10 items-center gap-2 rounded-full px-3.5 text-xs font-semibold text-forest-900 transition hover:scale-[1.02] dark:text-parchment-50"
           >
             <User className="h-4 w-4 text-forest-600 dark:text-forest-400" />
-            <span className="hidden sm:inline">{user ? user.displayName : 'ورود / ذخیره امتیاز'}</span>
+            <span className="hidden sm:inline">{shownName || 'ورود / ذخیره امتیاز'}</span>
           </Link>
         </div>
       </div>

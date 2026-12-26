@@ -6,11 +6,11 @@ import { useAppStore } from '../../store/useAppStore';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { setUser, theme, toggleTheme } = useAppStore();
+  const { setUser, theme, toggleTheme, customDisplayName } = useAppStore();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [displayName, setDisplayName] = useState(customDisplayName);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');

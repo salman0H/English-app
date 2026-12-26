@@ -5,7 +5,8 @@ import { db, getTodayKey } from '../../data/db/dexie';
 import { useAppStore } from '../../store/useAppStore';
 
 export function DashboardPage() {
-  const { dailyGoalMinutes, dailyWordGoal, user } = useAppStore();
+  const { dailyGoalMinutes, dailyWordGoal, user, customDisplayName } = useAppStore();
+  const displayName = user?.displayName || customDisplayName;
   const todayProgress = useLiveQuery(() => db.dailyProgress.get(getTodayKey()), []);
   const vocabStates = useLiveQuery(() => db.userVocabulary.toArray(), []);
 
@@ -18,7 +19,7 @@ export function DashboardPage() {
       {/* خوشامدگویی */}
       <section className="px-1">
         <h2 className="text-2xl font-extrabold tracking-tight text-forest-950 dark:text-parchment-50 sm:text-3xl">
-          {user ? `سلام ${user.displayName}!` : 'آماده مطالعه امروز؟'}
+          {displayName ? `سلام ${displayName}!` : 'آماده مطالعه امروز؟'}
         </h2>
         <p className="mt-1 text-sm text-forest-800/80 dark:text-parchment-200/75">
           هر روز یک قدم واقعی به سمت تسلط بیشتر بردار.
