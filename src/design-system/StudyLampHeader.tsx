@@ -1,6 +1,7 @@
 import { Moon, Sun, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppStore } from '../store/useAppStore';
+import { NotificationBell } from './NotificationHost';
 
 export function TopHeader() {
   const { theme, toggleTheme, user, customDisplayName } = useAppStore();
@@ -8,7 +9,7 @@ export function TopHeader() {
 
   return (
     <header
-      className="relative z-20 pb-2"
+      className="relative z-30 pb-2"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.85rem)' }}
     >
       <div className="mx-auto flex max-w-4xl items-center justify-between px-4 sm:px-6">
@@ -24,6 +25,8 @@ export function TopHeader() {
         </Link>
 
         <div className="flex items-center gap-2">
+          <NotificationBell />
+
           <button
             type="button"
             onClick={toggleTheme}

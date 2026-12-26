@@ -21,7 +21,6 @@ function speakWord(text: string) {
 interface ExpandState {
   loading: boolean;
   output: string;
-  error: string;
   variation: number;
 }
 
@@ -96,7 +95,6 @@ export function VocabularyPage() {
       [item.id]: {
         loading: true,
         output: prev[item.id]?.output ?? '',
-        error: '',
         variation,
       },
     }));
@@ -120,7 +118,6 @@ export function VocabularyPage() {
         [item.id]: {
           loading: false,
           output: res.output,
-          error: '',
           variation,
         },
       }));
@@ -136,7 +133,6 @@ export function VocabularyPage() {
         [item.id]: {
           loading: false,
           output: prev[item.id]?.output ?? '',
-          error: msg,
           variation,
         },
       }));
@@ -515,12 +511,6 @@ export function VocabularyPage() {
                         </button>
                       )}
                     </div>
-
-                    {selectedExpand?.error && (
-                      <p className="rounded-2xl bg-rose-600/12 px-3 py-2 text-xs font-semibold text-rose-900 dark:text-rose-200">
-                        {selectedExpand.error}
-                      </p>
-                    )}
 
                     {selectedExpand?.output && (
                       <div className="rounded-2xl border border-forest-600/15 bg-forest-50/75 p-4 dark:border-white/10 dark:bg-white/[0.04]">

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
 export type NotificationType = 'error' | 'success' | 'warning' | 'info';
 
@@ -8,6 +9,7 @@ export interface AppNotification {
   title?: string;
   message: string;
   createdAt: number;
+  read: boolean;
 }
 
 interface NotifyInput {
@@ -18,65 +20,84 @@ interface NotifyInput {
 }
 
 interface NotificationState {
-  items: AppNotification[];
+  activeToasts: AppNotification[];
+  history: AppNotification[];
   notify: (input: NotifyInput) => string;
-  dismiss: (id: string) => void;
-  clearAll: () => void;
+  dismissToast: (id: string) => void;
+  markAllRead: () => void;
+  clearHistory: () => void;
 }
 
-const MAX_VISIBLE = 3;
+const MAX_ACTIVE_TOASTS = 3;
+const MAX_HISTORY = 30;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-export const useNotificationStore = create<NotificationState>((set, get) => ({
-  items: [],
+export const useNotificationStore = create<NotificationState>()(
+  persist(
+    (set, get) => ({
+      activeToasts: [],
+      history: [],
 
-  notify: ({ type, title, message, durationMs }) => {
-    const now = Date.now();
-    const trimmed = message.trim();
+      notify: ({ type, title, message, durationMs }) => {
+        const now = Date.now();
+        const trimmed = message.trim();
 
-    // Deduplicate identical messages triggered within 2 seconds
-    const duplicate = get().items.find(
-      (item) => item.message === trimmed && item.type === type && now - item.createdAt < 2000,
-    );
-    if (duplicate) return duplicate.id;
+        // Deduplicate identical messages triggered within 2 seconds
+        const duplicate = get().activeToasts.find(
+          (item) => item.message === trimmed && item.type === type && now - item.createdAt < 2000,
+        );
+        if (duplicate) return duplicate.id;
 
-    const id = `${now}-${Math.random().toString(36).slice(2, 8)}`;
-    const nextItem: AppNotification = { id, type, title, message: trimmed, createdAt: now };
+        const id = `${now}-${Math.random().toString(36).slice(2, 8)}`;
+        const nextItem: AppNotification = {
+          id,
+          type,
+          title,
+          message: trimmed,
+          createdAt: now,
+          read: false,
+        };
 
-    set((state) => ({
-      items: [nextItem, ...state.items].slice(0, MAX_VISIBLE),
-    }));
+        set((state) => ({
+          activeToasts: [nextItem, ...state.activeToasts].slice(0, MAX_ACTIVE_TOASTS),
+          history: [nextItem, ...state.history].slice(0, MAX_HISTORY),
+        }));
 
-    const timeout = durationMs ?? (type === 'error' ? 5500 : 3500);
-    if (timeout > 0) {
-      const timer = setTimeout(() => {
-        get().dismiss(id);
-      }, timeout);
-      timers.set(id, timer);
-    }
+        const timeout = durationMs ?? (type === 'error' ? 5000 : 3200);
+        if (timeout > 0) {
+          const timer = setTimeout(() => {
+            get().dismissToast(id);
+          }, timeout);
+          timers.set(id, timer);
+        }
 
-    return id;
-  },
+        return id;
+      },
 
-  dismiss: (id) => {
-    const existingTimer = timers.get(id);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
-      timers.delete(id);
-    }
-    set((state) => ({
-      items: state.items.filter((item) => item.id !== id),
-    }));
-  },
+      dismissToast: (id) => {
+        const existingTimer = timers.get(id);
+        if (existingTimer) {
+          clearTimeout(existingTimer);
+          timers.delete(id);
+        }
+        set((state) => ({
+          activeToasts: state.activeToasts.filter((item) => item.id !== id),
+        }));
+      },
 
-  clearAll: () => {
-    for (const timer of timers.values()) {
-      clearTimeout(timer);
-    }
-    timers.clear();
-    set({ items: [] });
-  },
-}));
+      markAllRead: () =>
+        set((state) => ({
+          history: state.history.map((item) => ({ ...item, read: true })),
+        })),
+
+      clearHistory: () => set({ history: [] }),
+    }),
+    {
+      name: 'zaban-notifications-history',
+      partialize: (state) => ({ history: state.history }),
+    },
+  ),
+);
 
 export function notifyApp(input: NotifyInput): string {
   return useNotificationStore.getState().notify(input);

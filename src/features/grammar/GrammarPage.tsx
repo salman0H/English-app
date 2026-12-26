@@ -12,7 +12,6 @@ import type { GrammarLesson } from '../../types/content';
 interface ExampleState {
   loading: boolean;
   output: string;
-  error: string;
   variation: number;
 }
 
@@ -38,7 +37,6 @@ export function GrammarPage() {
       [lesson.id]: {
         loading: true,
         output: prev[lesson.id]?.output ?? '',
-        error: '',
         variation,
       },
     }));
@@ -61,7 +59,6 @@ export function GrammarPage() {
         [lesson.id]: {
           loading: false,
           output: res.output,
-          error: '',
           variation,
         },
       }));
@@ -77,7 +74,6 @@ export function GrammarPage() {
         [lesson.id]: {
           loading: false,
           output: prev[lesson.id]?.output ?? '',
-          error: msg,
           variation,
         },
       }));
@@ -237,12 +233,6 @@ export function GrammarPage() {
                       </button>
                     )}
                   </div>
-
-                  {ai?.error && (
-                    <p className="rounded-2xl bg-rose-600/12 px-3 py-2 text-xs font-semibold text-rose-900 dark:text-rose-200">
-                      {ai.error}
-                    </p>
-                  )}
 
                   {ai?.output && (
                     <div className="rounded-2xl border border-forest-600/15 bg-forest-50/70 p-4 dark:border-white/10 dark:bg-white/[0.04]">

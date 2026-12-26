@@ -9,10 +9,10 @@ import { notifyApp } from '../../store/useNotificationStore';
 function formatAuthError(rawMessage: string): string {
   const lower = rawMessage.toLowerCase();
   if (lower.includes('invalid login credentials')) {
-    return 'ایمیل یا رمز عبور در سرور پیدا نشد. اگر قبلاً در حالت آفلاین وارد شده بودی، یک بار از تب «ثبت‌نام» حساب واقعی بساز.';
+    return 'ایمیل یا رمز عبور اشتباه است یا هنوز ثبت‌نام نکرده‌ای.';
   }
   if (lower.includes('email not confirmed')) {
-    return 'ایمیل این حساب هنوز تأیید نشده است. لینک تأیید داخل ایمیلت را بزن یا در پنل Supabase بخش Auth آن را تأیید کن.';
+    return 'سرور Supabase هنوز تأیید ایمیل می‌خواهد. در پنل Supabase گزینه Confirm email را خاموش کن.';
   }
   if (lower.includes('user already registered')) {
     return 'این ایمیل قبلاً ثبت شده است؛ از تب «ورود» وارد شو.';
@@ -28,51 +28,82 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState(customDisplayName);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+
+  async function enterAppWithUser(userId: string, userEmail: string, resolvedName: string, isNewSignup: boolean) {
+    const { syncAccountData } = await import('../../data/sync/syncEngine');
+    setUser({
+      id: userId,
+      email: userEmail,
+      displayName: resolvedName,
+    });
+    await syncAccountData(userId, resolvedName);
+    notifyApp({
+      type: 'success',
+      title: isNewSignup ? 'حساب ساخته شد' : 'خوش آمدی!',
+      message: isNewSignup ? `${resolvedName}، مستقیم وارد سیستم شدی.` : `سلام ${resolvedName}، ورود با موفقیت انجام شد.`,
+    });
+    navigate('/');
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
-    setMessage('');
     setLoading(true);
 
     const cleanEmail = email.trim().toLowerCase();
 
     try {
       if (!isSupabaseConfigured || !supabase) {
+        const localName = displayName.trim() || cleanEmail.split('@')[0] || 'کاربر';
         setUser({
           id: 'local-user',
           email: cleanEmail,
-          displayName: displayName.trim() || cleanEmail.split('@')[0] || 'کاربر',
+          displayName: localName,
         });
+        notifyApp({ type: 'success', message: `خوش آمدی ${localName}!` });
         navigate('/');
         return;
       }
 
       if (mode === 'signup') {
         const chosenName = displayName.trim() || cleanEmail.split('@')[0];
+        const redirectUrl = `${window.location.origin}${window.location.pathname}`;
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
-          options: { data: { display_name: chosenName } },
+          options: {
+            emailRedirectTo: redirectUrl,
+            data: { display_name: chosenName },
+          },
         });
         if (signUpErr) throw signUpErr;
 
         if (data.user && data.session) {
-          const { syncAccountData } = await import('../../data/sync/syncEngine');
-          setUser({
-            id: data.user.id,
-            email: data.user.email ?? cleanEmail,
-            displayName: chosenName,
+          await enterAppWithUser(data.user.id, data.user.email ?? cleanEmail, chosenName, true);
+          return;
+        }
+
+        // Attempt immediate sign-in in case server allows session creation without email confirmation.
+        if (data.user) {
+          const { data: immediateSignIn, error: immediateErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
           });
-          await syncAccountData(data.user.id, chosenName);
-          notifyApp({ type: 'success', title: 'خوش آمدی!', message: 'حساب کاربری با موفقیت ساخته شد.' });
-          navigate('/');
-        } else if (data.user) {
-          const msg = 'حساب ساخته شد. لینک تأیید ارسال‌شده به ایمیلت را بزن و سپس وارد شو.';
-          setMessage(msg);
-          notifyApp({ type: 'success', title: 'ثبت‌نام انجام شد', message: msg, durationMs: 6000 });
+          if (!immediateErr && immediateSignIn.user) {
+            await enterAppWithUser(
+              immediateSignIn.user.id,
+              immediateSignIn.user.email ?? cleanEmail,
+              chosenName,
+              true,
+            );
+            return;
+          }
+
+          notifyApp({
+            type: 'warning',
+            title: 'تأیید ایمیل در Supabase فعال است',
+            message: 'حساب ساخته شد، ولی برای ورود مستقیم بدون تأیید ایمیل باید Confirm email را در پنل Supabase خاموش کنی.',
+            durationMs: 7000,
+          });
         }
       } else {
         const { data, error: signInErr } = await supabase.auth.signInWithPassword({
@@ -85,15 +116,7 @@ export function LoginPage() {
             (data.user.user_metadata?.display_name as string) ||
             customDisplayName ||
             cleanEmail.split('@')[0];
-          const { syncAccountData } = await import('../../data/sync/syncEngine');
-          setUser({
-            id: data.user.id,
-            email: data.user.email ?? cleanEmail,
-            displayName: resolvedName,
-          });
-          await syncAccountData(data.user.id, resolvedName);
-          notifyApp({ type: 'success', message: `خوش آمدی ${resolvedName}!` });
-          navigate('/');
+          await enterAppWithUser(data.user.id, data.user.email ?? cleanEmail, resolvedName, false);
         }
       }
     } catch (err) {
@@ -103,7 +126,6 @@ export function LoginPage() {
         details: { mode, email: cleanEmail },
         toastMessage: friendly,
       });
-      setError(friendly);
     } finally {
       setLoading(false);
     }
@@ -156,11 +178,7 @@ export function LoginPage() {
         <div className="mb-4 grid grid-cols-2 rounded-2xl bg-forest-900/8 p-1 text-xs font-bold dark:bg-white/5">
           <button
             type="button"
-            onClick={() => {
-              setMode('signin');
-              setError('');
-              setMessage('');
-            }}
+            onClick={() => setMode('signin')}
             className={`rounded-xl py-2 transition ${
               mode === 'signin'
                 ? 'bg-forest-600 text-parchment-50 shadow-sm'
@@ -171,11 +189,7 @@ export function LoginPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setMode('signup');
-              setError('');
-              setMessage('');
-            }}
+            onClick={() => setMode('signup')}
             className={`rounded-xl py-2 transition ${
               mode === 'signup'
                 ? 'bg-forest-600 text-parchment-50 shadow-sm'
@@ -232,11 +246,6 @@ export function LoginPage() {
               />
             </div>
           </div>
-
-          {error && <p className="rounded-xl bg-rose-600/12 px-3 py-2 text-xs leading-relaxed text-rose-900 dark:text-rose-200">{error}</p>}
-          {message && (
-            <p className="rounded-xl bg-forest-600/12 px-3 py-2 text-xs leading-relaxed text-forest-900 dark:text-forest-200">{message}</p>
-          )}
 
           <button
             type="submit"

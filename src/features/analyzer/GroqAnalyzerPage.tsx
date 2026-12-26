@@ -40,7 +40,6 @@ export function GroqAnalyzerPage() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => resolveTab(initialTab));
   const [userWriting, setUserWriting] = useState('');
   const [output, setOutput] = useState('');
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [variation, setVariation] = useState(1);
 
@@ -52,11 +51,9 @@ export function GroqAnalyzerPage() {
     }
   }, [initialTab]);
 
-  // پاک‌کردن خروجی قبلی هنگام تعویض تب
   function switchTab(tab: StudioTab) {
     setActiveTab(tab);
     setOutput('');
-    setError('');
     setVariation(1);
   }
 
@@ -95,12 +92,15 @@ export function GroqAnalyzerPage() {
   async function handleRunTask(nextVariation = 1) {
     if (!pack) return;
     if (activeTab === 'writing-feedback' && userWriting.trim().length < 20) {
-      setError('لطفاً دست‌کم چند جمله انگلیسی برای تمرین این درس بنویس تا فیدبک دقیق تولید شود.');
+      notifyApp({
+        type: 'warning',
+        title: 'متن کوتاه است',
+        message: 'دست‌کم چند جمله انگلیسی بنویس تا فیدبک دقیق تولید شود.',
+      });
       return;
     }
 
     setLoading(true);
-    setError('');
     setOutput('');
     setVariation(nextVariation);
 
@@ -139,7 +139,6 @@ export function GroqAnalyzerPage() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'خطا در اجرای تمرین هوشمند';
-      setError(msg);
       notifyApp({ type: 'error', title: 'خطا در تمرین هوشمند', message: msg });
     } finally {
       setLoading(false);
@@ -163,7 +162,6 @@ export function GroqAnalyzerPage() {
           onClick={() => {
             bumpDailyShuffle();
             setOutput('');
-            setError('');
           }}
           className="inline-flex items-center gap-1.5 rounded-2xl border border-forest-600/15 bg-white/80 px-3 py-1.5 text-xs font-bold text-forest-800 transition hover:bg-forest-500/10 dark:border-white/10 dark:bg-white/5 dark:text-parchment-100"
         >
@@ -344,11 +342,6 @@ export function GroqAnalyzerPage() {
           </div>
         )}
 
-        {error && (
-          <p className="rounded-2xl bg-rose-600/12 px-3.5 py-2.5 text-xs font-semibold text-rose-900 dark:text-rose-200">
-            {error}
-          </p>
-        )}
       </section>
 
       {/* خروجی ساختاریافته Groq */}
